@@ -367,5 +367,45 @@ svg.fill { fill: currentColor; stroke: none; }
 .member-switch, .zone-title, .p-meta, .back-btn { animation: fade .3s ease; }
 .screen.tab-in { animation: fade .2s ease; }
 
+/* ---------- шапки экранов ---------- */
+.p-head .head-btn, .s-head .add-btn { flex: none; width: 40px; height: 40px; border-radius: 50%; background: #1d1d20; color: #e8e8ec; margin-top: 2px; }
+.p-head .head-btn svg, .s-head .add-btn svg { width: 22px; height: 22px; }
+.s-head { align-items: flex-start; }
+.s-head-text { min-width: 0; }
+.s-member { display: flex; align-items: center; gap: 2px; margin-top: 6px; font-size: 15px; color: #e6e6ea; }
+.s-member .chev { width: 18px; height: 18px; color: var(--text-2); }
+
+/* ---------- группы в Сводке ---------- */
+.cat-tabs { gap: 8px; padding: 2px 16px 12px; border-bottom: 0; margin-bottom: 4px; }
+.cat-tabs button { padding: 8px 14px; border-radius: 999px; background: #1a1a1d; color: #c9c9ce; font-size: 14px; display: inline-flex; gap: 6px; align-items: center; }
+.cat-tabs button .n { color: var(--text-3); font-size: 13px; }
+.cat-tabs button.active { background: #fff; color: #000; font-weight: 600; }
+.cat-tabs button.active .n { color: #6a6a70; }
+.cat-tabs button.active::after { display: none; }
+.group + .group { margin-top: 22px; }
+.group-head { display: flex; align-items: baseline; gap: 8px; margin: 6px 4px 10px; }
+.group-head h2 { margin: 0; font-size: 20px; font-weight: 700; }
+.group-head .n { color: var(--text-3); font-size: 15px; }
+.group-head button { margin-left: auto; color: var(--text-2); font-size: 14px; }
+.avatar.ic { background: #2a1d20; color: #ff8a8a; }
+.avatar.ic svg { width: 20px; height: 20px; }
+
+/* ---------- центральная кнопка Aira в нижней панели ---------- */
+.tabbar .tab-aira { position: relative; color: #fff; font-weight: 600; }
+.tabbar .tab-aira span:last-child { margin-top: 1px; }
+.orb-tab { width: 46px; height: 46px; margin-top: -22px; box-shadow: 0 0 0 4px #1b1b1d, 0 0 0 1px rgba(255,140,140,.35) inset, 0 0 24px rgba(255,40,40,.6); transition: transform .15s; }
+.tabbar .tab-aira:active .orb-tab { transform: scale(.92); }
+
+/* ---------- «Поделиться медкартой» внизу профиля ---------- */
+.share-pill {
+  position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px;
+  color: var(--text-2); font-size: 13px; white-space: nowrap;
+}
+.share-pill svg { width: 16px; height: 16px; }
+.share-pill:active { color: #fff; }
+.body-wrap .zone-chips { bottom: 46px; }
+.screen.zone-mode .share-pill { display: none; }
+
 /* ---------- toast ---------- */
 .toast { position: absolute; left: 50%; bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 16px); transform: translateX(-50%); z-index: 60; background: #f2f2f5; color: #000; padding: 10px 16px; border-radius: 12px; font-size: 14px; font-weight: 500; max-width: 90%; text-align: center; box-shadow: 0 6px 30px rgba(0,0,0,.5); animation: fade .2s ease; }

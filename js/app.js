@@ -1,4 +1,4 @@
-import { S, save, uid, member, doc, docsOf, isFav, toggleFav, plan, resetAll, PLANS, CATEGORIES, ZONES,
+import { S, save, uid, member, doc, docsOf, isFav, toggleFav, plan, resetAll, PLANS, CATEGORIES, GROUPS, groupOf, ZONES,
   catName, zoneName, idbPut, idbDel, fileUrl } from './store.js';
 import { analyze, guessMeta, detectMember, ru, iso, pad } from './search.js';
 import { card, paper, metaGrid, esc } from './docviews.js';
@@ -90,12 +90,11 @@ function setTab(t) {
   try { tg && tg.HapticFeedback && tg.HapticFeedback.selectionChanged(); } catch (e) {}
   render();
 }
-$$('.tabbar button').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+$$('.tabbar [data-tab]').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
 
 function render() {
   if (tab === 'profile') renderProfile();
   if (tab === 'summary') renderSummary();
-  if (tab === 'favorites') renderFavorites();
 }
 
 /* ---------- ПРОФИЛЬ ---------- */
@@ -154,7 +153,6 @@ function openZone(id) {
   const zt = $('#zone-title');
   zt.hidden = false;
   zt.textContent = zoneName(id);
-  $('#ai-bar-hint').textContent = 'помогу внести или что-то вспомнить';
   const panel = $('#zone-panel');
   show(panel);
   panel.scrollTop = 0;
@@ -180,7 +178,6 @@ function closeZone(silent) {
   fitName();
   $('#p-meta').hidden = false;
   $('#zone-title').hidden = true;
-  $('#ai-bar-hint').textContent = 'помогу найти анализы или другие доки';
   body3d && body3d.reset();
 }
 
@@ -220,35 +217,72 @@ async function initBody() {
 }
 
 /* ---------- СВОДКА ---------- */
-let catFilter = 'all';
+let groupFilter = 'all';
+const chev = '<svg class="chev" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg>';
 function renderSummary() {
-  const docs = docsOf().slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-  const present = CATEGORIES.filter(c => docs.some(d => d.category === c.id));
-  if (catFilter !== 'all' && !present.some(c => c.id === catFilter)) catFilter = 'all';
-  $('#cat-tabs').innerHTML = [{ id: 'all', name: 'Все' }, ...present]
-    .map(c => `<button data-cat="${c.id}" class="${c.id === catFilter ? 'active' : ''}">${c.name}</button>`).join('');
-  const list = catFilter === 'all' ? docs : docs.filter(d => d.category === catFilter);
+  const m = member();
+  $('#summary-member').innerHTML = `${esc(m.name)} ${chev}`;
   const recent = Date.now() - 1000 * 60 * 60 * 24;
-  $('#doc-grid').innerHTML = list.length
-    ? list.map(d => card(d, { fav: isFav(d.id), isNew: d.uploadedAt && d.uploadedAt > recent })).join('')
-    : `<div class="empty" style="grid-column:1/-1"><span class="orb orb-sm"></span><br>Документов пока нет.<br>Отправьте фото или PDF в чат Aira.</div>`;
-  hydrate($('#doc-grid'));
-}
-$('#cat-tabs').addEventListener('click', e => {
-  const b = e.target.closest('[data-cat]'); if (!b) return;
-  catFilter = b.dataset.cat; haptic(); renderSummary();
-  b.scrollIntoView({ inline: 'center', behavior: 'smooth', block: 'nearest' });
-});
-$('#summary-upload').addEventListener('click', () => { openChat(); pickFile(); });
+  const docs = docsOf().slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const favs = docs.filter(d => isFav(d.id));
+  const inGroup = g => docs.filter(d => g.cats.includes(d.category));
+  const present = GROUPS.filter(g => inGroup(g).length);
+  const valid = ['all', 'fav', ...present.map(g => g.id)];
+  if (!valid.includes(groupFilter)) groupFilter = 'all';
 
-/* ---------- ИЗБРАННОЕ ---------- */
-function renderFavorites() {
-  const st = S();
-  const favs = st.favorites.map(doc).filter(d => d && d.memberId === st.currentMemberId);
-  $('#fav-list').innerHTML = favs.length
-    ? `<div class="doc-grid">${favs.map(d => card(d, { fav: true })).join('')}</div>`
-    : `<div class="empty"><span class="orb orb-sm"></span><br>Отмечайте важные документы звёздочкой —<br>они будут здесь под рукой на приёме у врача.</div>`;
-  hydrate($('#fav-list'));
+  const tabs = [{ id: 'all', name: 'Все', n: docs.length }, { id: 'fav', name: '★ Избранное', n: favs.length },
+    ...present.map(g => ({ id: g.id, name: g.name, n: inGroup(g).length }))];
+  $('#cat-tabs').innerHTML = tabs.map(t =>
+    `<button data-group="${t.id}" class="${t.id === groupFilter ? 'active' : ''}">${t.name}<span class="n">${t.n}</span></button>`).join('');
+
+  const cards = list => `<div class="doc-grid">${list.map(d => card(d, { fav: isFav(d.id), isNew: d.uploadedAt && d.uploadedAt > recent })).join('')}</div>`;
+  const empty = text => `<div class="empty"><span class="orb orb-sm"></span><br>${text}</div>`;
+  let html;
+  if (!docs.length) html = empty('Документов пока нет.<br>Нажмите «+», чтобы добавить фото или PDF.');
+  else if (groupFilter === 'all') {
+    html = present.map(g => {
+      const list = inGroup(g);
+      return `<section class="group"><div class="group-head"><h2>${g.name}</h2><span class="n">${list.length}</span>
+        <button data-group="${g.id}">Все ›</button></div>${cards(list)}</section>`;
+    }).join('');
+  } else if (groupFilter === 'fav') {
+    html = favs.length ? cards(favs) : empty('Отмечайте важные документы звёздочкой —<br>они будут здесь под рукой на приёме у врача.');
+  } else {
+    html = cards(inGroup(GROUPS.find(g => g.id === groupFilter)));
+  }
+  $('#doc-list').innerHTML = html;
+  hydrate($('#doc-list'));
+}
+function setGroup(id) {
+  groupFilter = id; haptic(); renderSummary();
+  $('#summary-scroll').scrollTop = 0;
+  const b = $(`#cat-tabs [data-group="${id}"]`);
+  b && b.scrollIntoView({ inline: 'center', behavior: 'smooth', block: 'nearest' });
+}
+$('#cat-tabs').addEventListener('click', e => { const b = e.target.closest('[data-group]'); if (b) setGroup(b.dataset.group); });
+$('#doc-list').addEventListener('click', e => { const b = e.target.closest('.group-head [data-group]'); if (b) setGroup(b.dataset.group); });
+$('#summary-member').addEventListener('click', () => openFamily());
+$('#summary-add').addEventListener('click', () => { haptic(); openAdd(); });
+
+/* ---------- «+»: выбор, что добавить ---------- */
+const ICON = {
+  file: '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 18v-6M9 15l3-3 3 3"/></svg>',
+  camera: '<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  note: '<svg viewBox="0 0 24 24"><path d="M5 4h10l4 4v12H5z"/><path d="M8 12h8M8 16h5"/></svg>',
+};
+function openAdd() {
+  openSheet(`<h3>Добавить</h3><div class="list">
+    <button class="list-item" data-add="file"><span class="avatar ic">${ICON.file}</span><span class="li-main">Загрузить документ<small>Фото, скан или PDF с телефона</small></span></button>
+    <button class="list-item" data-add="camera"><span class="avatar ic">${ICON.camera}</span><span class="li-main">Сфотографировать<small>Снять бумажный документ камерой</small></span></button>
+    <button class="list-item" data-add="note"><span class="avatar ic">${ICON.note}</span><span class="li-main">Записать самочувствие<small>«Болела голова вечером»</small></span></button>
+  </div>`, e => {
+    const b = e.target.closest('[data-add]'); if (!b) return;
+    const a = b.dataset.add;
+    goBack();
+    if (a === 'file') pickFile(false);
+    if (a === 'camera') pickFile(true);
+    if (a === 'note') openChat('Зафиксируй: ');
+  });
 }
 
 document.addEventListener('click', e => {
@@ -473,7 +507,7 @@ function chipAction(a) {
   const rest = a.slice(kind.length + 1);
   const st = S();
   if (kind === 'q') return ask(rest);
-  if (kind === 'upload') return pickFile();
+  if (kind === 'upload') return pickFile(false);
   if (kind === 'open') return openDoc(x);
   if (kind === 'edit') return openEditDoc(x);
   if (kind === 'plans') return openPlans();
@@ -499,17 +533,19 @@ function chipAction(a) {
 }
 
 /* ---------- загрузка файлов ---------- */
-function pickFile() {
+function pickFile(camera = false) {
   const p = plan();
   if (S().docs.length >= p.files) {
     openChat();
     return push({ from: 'bot', html: `На тарифе <b>${p.name}</b> можно хранить до ${p.files} файлов — лимит исчерпан.`, chips: [{ l: 'Тарифы', a: 'plans', primary: true }] });
   }
-  $('#file-input').value = '';
-  $('#file-input').click();
+  const inp = $(camera ? '#camera-input' : '#file-input');
+  inp.value = '';
+  inp.click();
 }
-$('#attach-btn').addEventListener('click', pickFile);
+$('#attach-btn').addEventListener('click', () => { haptic(); openAdd(); });
 $('#file-input').addEventListener('change', e => { const f = e.target.files[0]; if (f) handleFile(f); });
+$('#camera-input').addEventListener('change', e => { const f = e.target.files[0]; if (f) handleFile(f); });
 
 let pdfjsP;
 function loadPdfJs() {
@@ -681,7 +717,7 @@ function openEditDoc(id) {
     <form class="form" id="dform">
       <label>Название<input name="title" value="${esc(d.title)}" required></label>
       <div class="row2">
-        <label>Тип<select name="category">${CATEGORIES.map(c => `<option value="${c.id}" ${c.id === d.category ? 'selected' : ''}>${c.name}</option>`).join('')}</select></label>
+        <label>Тип<select name="category">${GROUPS.map(g => `<optgroup label="${g.name}">${g.cats.map(id => CATEGORIES.find(c => c.id === id)).map(c => `<option value="${c.id}" ${c.id === d.category ? 'selected' : ''}>${c.name}</option>`).join('')}</optgroup>`).join('')}</select></label>
         <label>Дата<input name="date" type="date" value="${esc(d.date || '')}"></label>
       </div>
       <label>Клиника<input name="clinic" value="${esc(d.clinic || '')}" placeholder="Например, HELIX"></label>
@@ -716,7 +752,7 @@ function openQuick() {
     const a = b.dataset.a;
     if (a === 'family') return openFamily();
     goBack();
-    if (a === 'upload') pickFile();
+    if (a === 'upload') pickFile(false);
     if (a === 'find') openChat('Найди ');
     if (a === 'note') openChat('Зафиксируй: ');
     if (a === 'clear') { S().chat = []; save(); renderChat(); }

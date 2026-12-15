@@ -1,5 +1,5 @@
 // Отрисовка документов: миниатюры для карточек и «бумажный» вид.
-import { catName, zoneName, member } from './store.js';
+import { catName, zoneName, member, groupOf } from './store.js';
 import { ru } from './search.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -74,7 +74,7 @@ export function metaGrid(d) {
   return `<div class="dv-meta">
     <div><small>Дата</small><b>${d.date ? ru(d.date) : 'не указана'}</b></div>
     <div><small>Клиника</small><b>${esc(d.clinic || '—')}</b></div>
-    <div><small>Тип</small><b>${esc(catName(d.category))}</b></div>
+    <div><small>${esc(groupOf(d.category).name)}</small><b>${esc(catName(d.category))}</b></div>
     <div><small>${d.zone ? 'Зона' : 'Профиль'}</small><b>${esc(d.zone ? zoneName(d.zone) : (m ? m.name.split(' ')[0] : ''))}</b></div>
   </div>`;
 }

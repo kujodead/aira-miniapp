@@ -4,20 +4,32 @@
 const KEY = 'aira.state.v2'; // v2: демо-профиль «Студент Студентович»
 try { localStorage.removeItem('aira.state.v1'); } catch (e) { /* ignore */ }
 
+// Конкретный тип документа (для распознавания и поиска)
 export const CATEGORIES = [
-  { id: 'blood', name: 'Кровь' },
-  { id: 'urine', name: 'Моча' },
-  { id: 'recipe', name: 'Рецепты' },
+  { id: 'blood', name: 'Анализ крови' },
+  { id: 'urine', name: 'Анализ мочи' },
   { id: 'ecg', name: 'ЭКГ' },
-  { id: 'flg', name: 'ФЛГ' },
+  { id: 'flg', name: 'Флюорография' },
   { id: 'mri', name: 'МРТ' },
   { id: 'ct', name: 'КТ' },
   { id: 'xray', name: 'Рентген' },
+  { id: 'consult', name: 'Заключение врача' },
   { id: 'dent', name: 'Стоматология' },
-  { id: 'consult', name: 'Заключения' },
-  { id: 'cert', name: 'Справки' },
+  { id: 'recipe', name: 'Рецепт' },
+  { id: 'cert', name: 'Справка' },
   { id: 'other', name: 'Другое' },
 ];
+
+// Группы, которые видит пользователь в «Сводке»
+export const GROUPS = [
+  { id: 'labs', name: 'Анализы', cats: ['blood', 'urine'] },
+  { id: 'exams', name: 'Обследования', cats: ['ecg', 'flg', 'mri', 'ct', 'xray'] },
+  { id: 'reports', name: 'Заключения', cats: ['consult', 'dent'] },
+  { id: 'recipes', name: 'Рецепты', cats: ['recipe'] },
+  { id: 'certs', name: 'Справки', cats: ['cert'] },
+  { id: 'other', name: 'Другое', cats: ['other'] },
+];
+export const groupOf = cat => GROUPS.find(g => g.cats.includes(cat)) || GROUPS[GROUPS.length - 1];
 
 export const ZONES = [
   { id: 'head', name: 'Голова' },
