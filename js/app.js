@@ -1,0 +1,710 @@
+import { S, save, uid, member, doc, docsOf, isFav, toggleFav, plan, resetAll, PLANS, CATEGORIES, ZONES,
+  catName, zoneName, idbPut, idbDel, fileUrl } from './store.js';
+import { analyze, guessMeta, detectMember, ru, iso, pad } from './search.js';
+import { card, paper, metaGrid, esc } from './docviews.js';
+
+/* ---------- Telegram ---------- */
+const tg = window.Telegram && window.Telegram.WebApp;
+const inTg = !!(tg && tg.initData);
+if (tg) {
+  try {
+    tg.ready(); tg.expand();
+    tg.setHeaderColor && tg.setHeaderColor('#000000');
+    tg.setBackgroundColor && tg.setBackgroundColor('#000000');
+    tg.setBottomBarColor && tg.setBottomBarColor('#1b1b1d');
+    tg.disableVerticalSwipes && tg.disableVerticalSwipes();
+  } catch (e) { /* старые клиенты */ }
+}
+const haptic = (t = 'light') => { try { tg && tg.HapticFeedback && tg.HapticFeedback.impactOccurred(t); } catch (e) {} };
+const hapticOk = () => { try { tg && tg.HapticFeedback && tg.HapticFeedback.notificationOccurred('success'); } catch (e) {} };
+
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const plural = (n, a, b, c) => { const m10 = n % 10, m100 = n % 100; return m10 === 1 && m100 !== 11 ? a : m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20) ? b : c; };
+const nowLocal = () => { const d = new Date(); return `${iso(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const hhmm = s => s ? s.slice(11, 16) : '';
+const firstName = m => m ? m.name.split(' ')[0] : '';
+const nameGen = m => { const f = firstName(m); return /а$/.test(f) ? f.slice(0, -1) + 'ы' : /я$/.test(f) ? f.slice(0, -1) + 'и' : f + 'а'; };
+
+function toast(msg, ms = 2400) {
+  const t = $('#toast');
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => (t.hidden = true), ms);
+}
+
+/* ---------- back stack (кнопка «Назад» Telegram + свои) ---------- */
+const backStack = [];
+function pushBack(fn) {
+  backStack.push(fn);
+  if (tg && tg.BackButton) tg.BackButton.show();
+}
+function goBack() {
+  const fn = backStack.pop();
+  if (fn) fn();
+  if (!backStack.length && tg && tg.BackButton) tg.BackButton.hide();
+}
+function dropBack(fn) {
+  const i = backStack.lastIndexOf(fn);
+  if (i >= 0) backStack.splice(i, 1);
+  if (!backStack.length && tg && tg.BackButton) tg.BackButton.hide();
+}
+if (tg && tg.BackButton) tg.BackButton.onClick(goBack);
+
+/* ---------- изображения из IndexedDB ---------- */
+async function hydrate(root = document) {
+  for (const img of root.querySelectorAll('img[data-file]')) {
+    if (img.src) continue;
+    const u = await fileUrl(img.dataset.file);
+    if (u) img.src = u;
+  }
+}
+
+/* ---------- табы ---------- */
+let tab = 'profile';
+function setTab(t) {
+  if (t === tab) return;
+  if (zoneOpen) closeZone(true);
+  tab = t;
+  $$('.screen').forEach(s => (s.hidden = s.dataset.tab !== t));
+  $$('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
+  body3d && body3d.setActive(t === 'profile');
+  try { tg && tg.HapticFeedback && tg.HapticFeedback.selectionChanged(); } catch (e) {}
+  render();
+}
+$$('.tabbar button').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+
+function render() {
+  if (tab === 'profile') renderProfile();
+  if (tab === 'summary') renderSummary();
+  if (tab === 'favorites') renderFavorites();
+}
+
+/* ---------- ПРОФИЛЬ ---------- */
+let body3d = null;
+let zoneOpen = null;
+
+function zoneStats(memberId) {
+  const st = S();
+  const res = {};
+  for (const z of ZONES) {
+    const docs = st.docs.filter(d => d.memberId === memberId && d.zone === z.id).length;
+    const ev = st.events.filter(e => e.memberId === memberId && e.zone === z.id).length;
+    const nt = st.notes.filter(n => n.memberId === memberId && n.zone === z.id).length;
+    if (docs + ev + nt) res[z.id] = docs + ev + nt;
+  }
+  return res;
+}
+
+function renderProfile() {
+  const m = member();
+  $('#p-name').textContent = m ? m.name : '—';
+  $('#p-meta').textContent = m ? [m.age && `${m.age} ${plural(m.age, 'год', 'года', 'лет')}`, m.weight && `${m.weight}кг`, m.height && `${m.height} см`].filter(Boolean).join(' • ') : '';
+  const stats = zoneStats(m.id);
+  body3d && body3d.setZones(Object.keys(stats));
+  $('#zone-chips').innerHTML = Object.keys(stats).length
+    ? ZONES.filter(z => stats[z.id]).map(z => `<button class="chip" data-zone="${z.id}"><span class="dot"></span>${z.name}<span class="count">${stats[z.id]}</span></button>`).join('')
+    : '<span class="chip">Загрузите документы — зоны появятся на теле</span>';
+  if (zoneOpen) renderZonePanel(zoneOpen);
+}
+
+$('#zone-chips').addEventListener('click', e => { const b = e.target.closest('[data-zone]'); if (b) openZone(b.dataset.zone); });
+$('#zone-back').addEventListener('click', goBack);
+$('#member-switch').addEventListener('click', () => openFamily());
+
+function openZone(id) {
+  haptic();
+  if (tab !== 'profile') setTab('profile');
+  const wasOpen = !!zoneOpen;
+  zoneOpen = id;
+  const scr = $('#screen-profile');
+  scr.classList.add('zone-mode');
+  $('#zone-back').hidden = false;
+  $('#member-switch').hidden = true;
+  $('#p-meta').hidden = true;
+  const zt = $('#zone-title');
+  zt.hidden = false;
+  zt.textContent = zoneName(id);
+  $('#ai-bar-hint').textContent = 'помогу внести или что-то вспомнить';
+  $('#zone-panel').hidden = false;
+  renderZonePanel(id);
+  body3d && body3d.focus(id);
+  if (!wasOpen) pushBack(closeZoneBack);
+}
+function closeZoneBack() { closeZone(false); }
+function closeZone(silent) {
+  if (silent) dropBack(closeZoneBack);
+  zoneOpen = null;
+  const scr = $('#screen-profile');
+  scr.classList.remove('zone-mode');
+  $('#zone-back').hidden = true;
+  $('#member-switch').hidden = false;
+  $('#p-meta').hidden = false;
+  $('#zone-title').hidden = true;
+  $('#ai-bar-hint').textContent = 'помогу найти анализы или другие доки';
+  $('#zone-panel').hidden = true;
+  body3d && body3d.reset();
+}
+
+function renderZonePanel(id) {
+  const st = S(); const m = member();
+  const events = st.events.filter(e => e.memberId === m.id && e.zone === id)
+    .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
+  const notes = st.notes.filter(n => n.memberId === m.id && n.zone === id).sort((a, b) => b.date.localeCompare(a.date));
+  const docs = st.docs.filter(d => d.memberId === m.id && d.zone === id).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const today = iso(new Date());
+  const status = e => e.status === 'unscheduled' || !e.date ? 'не запланировано' : ru(e.date);
+  const cls = e => e.status === 'unscheduled' || !e.date ? '' : (e.status === 'planned' || e.date > today) ? 'planned' : 'done';
+  $('#zone-panel').innerHTML = `
+    ${events.length ? `<div class="timeline">${events.map(e => `<div class="tl-item ${cls(e)}"><div class="tl-title">${esc(e.title)}</div><div class="tl-date">${status(e)}</div></div>`).join('')}</div>` : ''}
+    ${docs.length ? `<div class="file-row">${docs.map(d => `<button class="file-pill" data-doc="${d.id}">
+        <span class="ficon" data-ext="${d.upload && d.mime && d.mime.startsWith('image/') ? 'IMG' : 'PDF'}"></span>
+        <span><b>${esc(d.fileName || d.title)}</b><small>${d.date ? ru(d.date) : ''} • ${esc(d.clinic || catName(d.category))}</small></span></button>`).join('')}</div>` : ''}
+    ${notes.length ? `<div class="section-label">Самочувствие</div><div class="timeline">${notes.map(n => `<div class="tl-item note"><div class="tl-title">${esc(n.text)}</div><div class="tl-date">${ru(n.date)} ${hhmm(n.date)}</div></div>`).join('')}</div>` : ''}
+    ${!events.length && !docs.length && !notes.length ? '<div class="empty">Здесь пока пусто</div>' : ''}
+    <div class="dv-actions"><button class="btn" data-action="note-zone">Записать самочувствие</button></div>`;
+}
+$('#zone-panel').addEventListener('click', e => {
+  const d = e.target.closest('[data-doc]'); if (d) return openDoc(d.dataset.doc);
+  if (e.target.closest('[data-action="note-zone"]')) openChat(`Зафиксируй: ${zoneName(zoneOpen).toLowerCase()} — `);
+});
+
+async function initBody() {
+  try {
+    const { createBody } = await import('./body3d.js');
+    body3d = createBody($('#body-stage'), { onZone: openZone });
+    $('#body-loading').remove();
+    renderProfile();
+  } catch (e) {
+    console.error(e);
+    $('#body-loading').textContent = '3D недоступно — выберите зону ниже';
+  }
+}
+
+/* ---------- СВОДКА ---------- */
+let catFilter = 'all';
+function renderSummary() {
+  const docs = docsOf().slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const present = CATEGORIES.filter(c => docs.some(d => d.category === c.id));
+  if (catFilter !== 'all' && !present.some(c => c.id === catFilter)) catFilter = 'all';
+  $('#cat-tabs').innerHTML = [{ id: 'all', name: 'Все' }, ...present]
+    .map(c => `<button data-cat="${c.id}" class="${c.id === catFilter ? 'active' : ''}">${c.name}</button>`).join('');
+  const list = catFilter === 'all' ? docs : docs.filter(d => d.category === catFilter);
+  const recent = Date.now() - 1000 * 60 * 60 * 24;
+  $('#doc-grid').innerHTML = list.length
+    ? list.map(d => card(d, { fav: isFav(d.id), isNew: d.uploadedAt && d.uploadedAt > recent })).join('')
+    : `<div class="empty" style="grid-column:1/-1"><span class="orb orb-sm"></span><br>Документов пока нет.<br>Отправьте фото или PDF в чат Aira.</div>`;
+  hydrate($('#doc-grid'));
+}
+$('#cat-tabs').addEventListener('click', e => {
+  const b = e.target.closest('[data-cat]'); if (!b) return;
+  catFilter = b.dataset.cat; haptic(); renderSummary();
+  b.scrollIntoView({ inline: 'center', behavior: 'smooth', block: 'nearest' });
+});
+$('#summary-upload').addEventListener('click', () => { openChat(); pickFile(); });
+
+/* ---------- ИЗБРАННОЕ ---------- */
+function renderFavorites() {
+  const st = S();
+  const favs = st.favorites.map(doc).filter(d => d && d.memberId === st.currentMemberId);
+  $('#fav-list').innerHTML = favs.length
+    ? `<div class="doc-grid">${favs.map(d => card(d, { fav: true })).join('')}</div>`
+    : `<div class="empty"><span class="orb orb-sm"></span><br>Отмечайте важные документы звёздочкой —<br>они будут здесь под рукой на приёме у врача.</div>`;
+  hydrate($('#fav-list'));
+}
+
+document.addEventListener('click', e => {
+  const c = e.target.closest('.doc-card[data-doc]');
+  if (c) openDoc(c.dataset.doc);
+});
+
+/* ---------- ДОКУМЕНТ ---------- */
+function openDoc(id) {
+  const d = doc(id); if (!d) return;
+  haptic();
+  const v = $('#doc-view');
+  const wasOpen = !v.hidden;
+  const evs = S().events.filter(e => (e.docIds || []).includes(id));
+  v.innerHTML = `
+    <header class="dv-head">
+      <button class="back-btn" data-act="back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <h2>${esc(d.title)}</h2>
+    </header>
+    <div class="dv-body">
+      ${metaGrid(d)}
+      <div class="dv-actions">
+        <button class="btn ${isFav(id) ? 'on' : ''}" data-act="fav"><svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>${isFav(id) ? 'В избранном' : 'В избранное'}</button>
+        <button class="btn" data-act="edit">Исправить</button>
+      </div>
+      ${d.upload ? `<div class="upload-preview" id="up-prev"><div class="pdf-box">Загружаю файл…</div></div>` : paper(d)}
+      ${evs.length ? `<div class="section-label">Связано с событиями</div><div class="list">${evs.map(e => `<div class="list-item"><div class="li-main">${esc(e.title)}<small>${e.date ? ru(e.date) : 'не запланировано'}</small></div></div>`).join('')}</div>` : ''}
+      <div class="dv-actions">
+        <button class="btn" data-act="share">Поделиться</button>
+        ${d.upload ? '<button class="btn danger" data-act="del">Удалить</button>' : ''}
+      </div>
+      <p class="disclaimer">Aira хранит и находит документы, но не толкует результаты и не даёт медицинских рекомендаций. Обсудите документ с вашим врачом.</p>
+    </div>`;
+  v.hidden = false;
+  v.scrollTop = 0;
+  v.onclick = async e => {
+    const a = e.target.closest('[data-act]'); if (!a) return;
+    const act = a.dataset.act;
+    if (act === 'back') goBack();
+    if (act === 'fav') { const on = toggleFav(id); haptic(); toast(on ? 'Добавлено в избранное' : 'Убрано из избранного'); openDoc(id); render(); }
+    if (act === 'edit') openEditDoc(id);
+    if (act === 'share') shareText(docShareText(d));
+    if (act === 'del') {
+      const ok = await confirmBox('Удалить документ? Файл будет удалён с этого устройства.');
+      if (!ok) return;
+      const st = S();
+      st.docs = st.docs.filter(x => x.id !== id);
+      st.favorites = st.favorites.filter(x => x !== id);
+      save(); idbDel(id).catch(() => {});
+      goBack(); render(); toast('Документ удалён');
+    }
+  };
+  if (!wasOpen) pushBack(closeDoc);
+  if (d.upload) renderUploadPreview(d);
+}
+function closeDoc() { $('#doc-view').hidden = true; }
+
+async function renderUploadPreview(d) {
+  const box = $('#up-prev'); if (!box) return;
+  const url = await fileUrl(d.id);
+  if (!url) { box.innerHTML = '<div class="pdf-box">Файл не найден на этом устройстве</div>'; return; }
+  if (d.mime && d.mime.startsWith('image/')) { box.innerHTML = `<img src="${url}" alt="">`; return; }
+  try {
+    const pdfjs = await loadPdfJs();
+    const pdf = await pdfjs.getDocument(url).promise;
+    const page = await pdf.getPage(1);
+    const vp0 = page.getViewport({ scale: 1 });
+    const scale = (box.clientWidth * 2) / vp0.width;
+    const vp = page.getViewport({ scale });
+    const c = document.createElement('canvas');
+    c.width = vp.width; c.height = vp.height;
+    c.style.cssText = 'width:100%;border-radius:10px;background:#fff';
+    await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+    box.innerHTML = '';
+    box.appendChild(c);
+    if (pdf.numPages > 1) box.insertAdjacentHTML('beforeend', `<p class="disclaimer">Страница 1 из ${pdf.numPages}</p>`);
+  } catch (e) {
+    box.innerHTML = `<div class="pdf-box">PDF · ${esc(d.fileName || '')}</div>`;
+  }
+}
+
+function docShareText(d) {
+  const m = member(d.memberId);
+  return `${d.title}\n${m ? m.name + '\n' : ''}Дата: ${d.date ? ru(d.date) : '—'}\nКлиника: ${d.clinic || '—'}`
+    + (d.fields ? '\n\n' + d.fields.map(f => `${f.name}: ${f.value} ${f.unit} (реф. ${f.ref})`).join('\n') : '')
+    + (d.conclusion ? `\n\n${d.conclusion}` : '') + '\n\n— из Aira';
+}
+
+/* ---------- ЧАТ ---------- */
+const SUGGESTS = ['Найди анализы крови в середине 2025', 'Болела спина весь день, зафиксируй', 'Собери все доки по мигрени Димы'];
+const bulb = '<svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></svg>';
+
+function openChat(prefill) {
+  const c = $('#chat');
+  if (c.hidden) { c.hidden = false; pushBack(closeChat); renderChat(); }
+  if (typeof prefill === 'string') {
+    const inp = $('#composer-input');
+    inp.value = prefill; autoGrow(); inp.focus();
+    inp.setSelectionRange(prefill.length, prefill.length);
+  }
+}
+function closeChat() { $('#chat').hidden = true; render(); }
+$$('[data-open-chat]').forEach(b => b.addEventListener('click', e => { if (e.target.closest('[data-open-settings]')) return; haptic(); openChat(); }));
+$('#chat-close').addEventListener('click', goBack);
+
+function renderChat() {
+  const st = S();
+  const has = st.chat.length > 0;
+  $('#chat').classList.toggle('compact', has);
+  $('#suggests').innerHTML = has ? '' : SUGGESTS.map(s => `<button class="suggest" data-q="${esc(s)}">${bulb}${esc(s)}</button>`).join('');
+  $('#messages').innerHTML = st.chat.map(msgHtml).join('');
+  hydrate($('#messages'));
+  scrollChat();
+}
+function scrollChat() { const s = $('#chat-scroll'); requestAnimationFrame(() => (s.scrollTop = s.scrollHeight)); }
+
+function msgHtml(m) {
+  const time = `<time>${hhmm(m.time)}</time>`;
+  if (m.from === 'user' && m.kind === 'file') {
+    const isImg = m.mime && m.mime.startsWith('image/');
+    return `<div class="msg user"><div class="bubble file-bubble">
+      <div class="fthumb">${isImg ? `<img data-file="${esc(m.fileId)}" alt="">` : '<div class="pdf-mini" style="font-size:14px">PDF</div>'}</div>
+      <div><div class="fname">${esc(m.name)}</div><small>${(m.size / 1024 / 1024).toFixed(1)} MB</small>${time}</div></div></div>`;
+  }
+  if (m.from === 'user') return `<div class="msg user"><div class="bubble">${esc(m.text)}${time}</div></div>`;
+  const docs = (m.docIds || []).map(doc).filter(Boolean);
+  return `<div class="msg bot"><span class="orb orb-xs"></span><div class="bubble">${m.html}${time}</div></div>
+    ${docs.length ? `<div class="results">${docs.map(d => card(d, { fav: isFav(d.id) })).join('')}</div>` : ''}
+    ${m.chips && m.chips.length ? `<div class="msg-chips">${m.chips.map(c => `<button class="${c.primary ? 'primary' : ''}" data-chip="${esc(c.a)}">${esc(c.l)}</button>`).join('')}</div>` : ''}`;
+}
+
+function push(msg) {
+  const st = S();
+  msg.id = uid('m'); msg.time = msg.time || nowLocal();
+  st.chat.push(msg);
+  if (st.chat.length > 80) st.chat = st.chat.slice(-80);
+  save();
+  if (!$('#chat').hidden) renderChat();
+}
+
+function typing() {
+  $('#suggests').innerHTML = '';
+  $('#chat').classList.add('compact');
+  $('#messages').insertAdjacentHTML('beforeend', '<div class="msg bot" id="typing"><span class="orb orb-xs thinking"></span><div class="bubble typing"><i></i><i></i><i></i></div></div>');
+  scrollChat();
+  return () => { const t = $('#typing'); t && t.remove(); };
+}
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+async function ask(text) {
+  text = text.trim(); if (!text) return;
+  push({ from: 'user', kind: 'text', text });
+  const stop = typing();
+  await wait(450 + Math.random() * 450);
+  stop();
+  push(reply(text));
+}
+
+function reply(text) {
+  const st = S();
+  const a = analyze(text, st);
+  const cur = member();
+
+  if (a.intent === 'advice') return { from: 'bot', html:
+    'Я не даю медицинских советов и не толкую результаты — это может сделать только врач.\n\nНо я могу быстро найти нужные документы, чтобы показать их на приёме.',
+    chips: [{ l: 'Найти анализы крови', a: 'q:Найди анализы крови' }, { l: 'Что ты умеешь?', a: 'q:Что ты умеешь?' }] };
+
+  if (a.intent === 'hello' || a.intent === 'help') return { from: 'bot', html:
+    `Привет${cur ? ', ' + esc(firstName(cur)) : ''}! Я Aira — храню твою медицинскую историю.\n\n• <b>Пришли фото или PDF</b> — я сохраню документ и разложу по полочкам\n• <b>Спроси</b>: «найди ЭКГ за прошлый год», «рецепты Димы»\n• <b>Запиши самочувствие</b>: «болела голова вечером, зафиксируй»\n\nЯ не ставлю диагнозы и не даю советов — только нахожу и показываю твои документы.`,
+    chips: [{ l: 'Загрузить документ', a: 'upload', primary: true }, { l: 'Мигрень Димы', a: 'q:Собери все доки по мигрени Димы' }] };
+
+  if (a.intent === 'note') {
+    const m = member(a.memberId) || cur;
+    const n = { id: uid('n'), memberId: m.id, date: nowLocal(), zone: a.zone, text: a.text };
+    st.notes.push(n); save(); hapticOk();
+    return { from: 'bot', html:
+      `Записал в дневник самочувствия:\n«${esc(n.text)}»\n\nПрофиль: ${esc(m.name)}${n.zone ? `\nЗона: ${esc(zoneName(n.zone))}` : ''}\nВремя: ${ru(n.date)} ${hhmm(n.date)}`,
+      chips: [...(n.zone ? [{ l: `Открыть «${zoneName(n.zone)}»`, a: `zone:${n.zone}:${m.id}` }] : []), { l: 'Отменить', a: `undo-note:${n.id}` }] };
+  }
+
+  // поиск
+  const m = member(a.memberId) || cur;
+  const forWho = m.id !== cur.id ? ` у ${esc(nameGen(m))}` : '';
+  const when = a.time ? ` ${esc(a.time.label.startsWith('за') || a.time.label.startsWith('в ') ? a.time.label : 'за ' + a.time.label)}` : '';
+  const docs = a.docs.slice(0, 12);
+  if (!docs.length && !a.notes.length) {
+    return { from: 'bot', html: `Ничего не нашёл${forWho}${when}.\n\nПопробуй по-другому: «анализ крови», «ЭКГ», «рецепты», «справки», или укажи период — «в 2025», «прошлым летом».`,
+      chips: [{ l: 'Показать все документы', a: 'tab:summary' }, { l: 'Загрузить документ', a: 'upload' }] };
+  }
+  let html = docs.length
+    ? `Нашёл ${docs.length} ${plural(docs.length, 'документ', 'документа', 'документов')}${forWho}${when}:\n` + docs.slice(0, 6).map(d => `• <b>${esc(d.title)}</b> — ${esc(d.clinic || '')}, ${ru(d.date)}`).join('\n') + (docs.length > 6 ? `\n…и ещё ${docs.length - 6}` : '')
+    : `Документов${forWho}${when} не нашёл.`;
+  if (a.notes.length) html += `\n\nЗаписи о самочувствии:\n` + a.notes.slice(0, 5).map(n => `• ${ru(n.date)} — ${esc(n.text)}`).join('\n');
+  const chips = [];
+  if (m.id !== cur.id) chips.push({ l: `Перейти в профиль ${nameGen(m)}`, a: `member:${m.id}` });
+  if (a.zones[0]) chips.push({ l: `Открыть «${zoneName(a.zones[0])}»`, a: `zone:${a.zones[0]}:${m.id}` });
+  return { from: 'bot', html, docIds: docs.map(d => d.id), chips };
+}
+
+// ввод
+const inp = $('#composer-input');
+function autoGrow() {
+  inp.style.height = 'auto';
+  inp.style.height = Math.min(inp.scrollHeight, 120) + 'px';
+  $('#composer').classList.toggle('has-text', !!inp.value.trim());
+}
+inp.addEventListener('input', autoGrow);
+inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#composer').requestSubmit(); } });
+$('#composer').addEventListener('submit', e => {
+  e.preventDefault();
+  const v = inp.value; inp.value = ''; autoGrow();
+  haptic(); ask(v);
+});
+$('#suggests').addEventListener('click', e => { const b = e.target.closest('[data-q]'); if (b) { haptic(); ask(b.dataset.q); } });
+$('#messages').addEventListener('click', e => {
+  const c = e.target.closest('[data-chip]'); if (c) chipAction(c.dataset.chip);
+});
+
+function chipAction(a) {
+  haptic();
+  const [kind, x, y] = a.split(':');
+  const rest = a.slice(kind.length + 1);
+  const st = S();
+  if (kind === 'q') return ask(rest);
+  if (kind === 'upload') return pickFile();
+  if (kind === 'open') return openDoc(x);
+  if (kind === 'edit') return openEditDoc(x);
+  if (kind === 'plans') return openPlans();
+  if (kind === 'tab') { while (backStack.length) goBack(); return setTab(x); }
+  if (kind === 'member') { st.currentMemberId = x; save(); render(); return toast(`Профиль: ${member().name}`); }
+  if (kind === 'zone') {
+    if (y && y !== st.currentMemberId) { st.currentMemberId = y; save(); }
+    while (backStack.length) goBack();
+    setTab('profile'); renderProfile();
+    return openZone(x);
+  }
+  if (kind === 'undo-note') {
+    st.notes = st.notes.filter(n => n.id !== x); save();
+    return push({ from: 'bot', html: 'Запись удалена.' });
+  }
+  if (kind === 'setcat') {
+    const d = doc(x); if (!d) return;
+    d.category = y;
+    if (d.title === 'Документ') d.title = catName(y);
+    save();
+    return push({ from: 'bot', html: `Готово: <b>${esc(d.title)}</b> → «${esc(catName(y))}».`, docIds: [d.id] });
+  }
+}
+
+/* ---------- загрузка файлов ---------- */
+function pickFile() {
+  const p = plan();
+  if (S().docs.length >= p.files) {
+    openChat();
+    return push({ from: 'bot', html: `На тарифе <b>${p.name}</b> можно хранить до ${p.files} файлов — лимит исчерпан.`, chips: [{ l: 'Тарифы', a: 'plans', primary: true }] });
+  }
+  $('#file-input').value = '';
+  $('#file-input').click();
+}
+$('#attach-btn').addEventListener('click', pickFile);
+$('#file-input').addEventListener('change', e => { const f = e.target.files[0]; if (f) handleFile(f); });
+
+let pdfjsP;
+function loadPdfJs() {
+  if (!pdfjsP) pdfjsP = import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.0.379/build/pdf.min.mjs').then(m => {
+    m.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.0.379/build/pdf.worker.min.mjs';
+    return m;
+  });
+  return pdfjsP;
+}
+async function pdfText(file) {
+  try {
+    const pdfjs = await loadPdfJs();
+    const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+    let out = '';
+    for (let i = 1; i <= Math.min(pdf.numPages, 3); i++) {
+      const pg = await pdf.getPage(i);
+      const tc = await pg.getTextContent();
+      out += tc.items.map(t => t.str).join(' ') + '\n';
+    }
+    return out;
+  } catch (e) { console.warn('pdf text', e); return ''; }
+}
+
+async function handleFile(file) {
+  const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+  const isImg = file.type.startsWith('image/');
+  if (!isPdf && !isImg) return toast('Поддерживаются фото и PDF');
+  if (file.size > 25 * 1024 * 1024) return toast('Файл больше 25 МБ');
+  openChat();
+  const st = S();
+  const id = uid('u');
+  await idbPut(id, file);
+  push({ from: 'user', kind: 'file', fileId: id, name: file.name, size: file.size, mime: isPdf ? 'application/pdf' : file.type });
+  const stop = typing();
+  const text = isPdf ? await pdfText(file) : '';
+  await wait(600);
+  const meta = guessMeta(text, file.name);
+  const who = member(detectMember(`${file.name} ${text}`, st.members)) || member();
+  const d = {
+    id, memberId: who.id, category: meta.category, zone: meta.zone, title: meta.title, clinic: meta.clinic || '',
+    date: meta.date || iso(new Date()), kind: 'upload', upload: true, mime: isPdf ? 'application/pdf' : file.type,
+    fileName: file.name, size: file.size, text: text.slice(0, 5000), tags: [], uploadedAt: Date.now(),
+  };
+  st.docs.push(d); save();
+  stop(); hapticOk();
+  const lines = [`<b>${esc(d.title)}</b>`, `Дата: ${ru(d.date)}${meta.date ? '' : ' (дата загрузки)'}`, `Клиника: ${esc(d.clinic || 'не определена')}`, `Профиль: ${esc(who.name)}`];
+  if (meta.confident) {
+    push({ from: 'bot', html: `Принял твой документ!\nЗаписал:\n${lines.join('\n')}`, chips: [{ l: 'Открыть', a: `open:${id}`, primary: true }, { l: 'Исправить', a: `edit:${id}` }] });
+  } else {
+    push({ from: 'bot', html: `Принял файл и сохранил.\n${isImg ? 'Текст с фото в прототипе не распознаётся — ' : 'Тип не удалось определить автоматически — '}подскажи, что это за документ:`,
+      chips: CATEGORIES.filter(c => c.id !== 'other').map(c => ({ l: c.name, a: `setcat:${id}:${c.id}` })).concat([{ l: 'Исправить вручную', a: `edit:${id}` }]) });
+  }
+}
+
+/* ---------- шторки (sheets) ---------- */
+function openSheet(html, onClick) {
+  const sh = $('#sheet'), bd = $('#sheet-backdrop');
+  const wasOpen = !sh.hidden;
+  sh.innerHTML = `<div class="grab"></div>${html}`;
+  sh.hidden = false; bd.hidden = false;
+  sh.onclick = onClick || null;
+  if (!wasOpen) pushBack(closeSheet);
+}
+function closeSheet() { $('#sheet').hidden = true; $('#sheet-backdrop').hidden = true; }
+$('#sheet-backdrop').addEventListener('click', goBack);
+
+function confirmBox(text) {
+  return new Promise(res => {
+    if (inTg && tg.showConfirm) tg.showConfirm(text, ok => res(ok));
+    else res(window.confirm(text));
+  });
+}
+
+// настройки
+$$('[data-open-settings]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); haptic(); openSettings(); }));
+function openSettings() {
+  const st = S(); const p = plan();
+  openSheet(`<h3>Настройки</h3>
+    <div class="list">
+      <button class="list-item" data-s="family"><span class="avatar">${esc(firstName(member())[0] || '?')}</span><span class="li-main">Профили семьи<small>Сейчас: ${esc(member().name)} · всего ${st.members.length}</small></span>›</button>
+      <button class="list-item" data-s="plans"><span class="avatar" style="background:#2b1a1a">★</span><span class="li-main">Тариф ${p.name}<small>Файлов: ${st.docs.length} из ${p.files === Infinity ? '∞' : p.files}</small></span>›</button>
+    </div>
+    <div class="list">
+      <button class="list-item" data-s="privacy"><span class="li-main">Данные и приватность<small>Где хранятся документы</small></span>›</button>
+      <button class="list-item" data-s="reset"><span class="li-main" style="color:#ff6b6b">Сбросить демо-данные<small>Вернуть профиль Гоши к исходному виду</small></span></button>
+    </div>`, async e => {
+    const b = e.target.closest('[data-s]'); if (!b) return;
+    const s = b.dataset.s;
+    if (s === 'family') openFamily();
+    if (s === 'plans') openPlans();
+    if (s === 'privacy') openSheet(`<h3>Данные и приватность</h3>
+      <div class="list"><div class="list-item"><div class="li-main">Это прототип. Все документы и записи хранятся <b>только на этом устройстве</b> — в памяти браузера Telegram. Никуда не отправляются.</div></div>
+      <div class="list-item"><div class="li-main">Aira не ставит диагнозы, не толкует анализы и не даёт медицинских рекомендаций. Она только хранит, находит и показывает ваши документы.</div></div>
+      <div class="list-item"><div class="li-main">Демо-профиль «Гоша Мирских» вымышлен.</div></div></div>`);
+    if (s === 'reset') {
+      if (!(await confirmBox('Сбросить все изменения и загруженные файлы?'))) return;
+      await resetAll(); while (backStack.length) goBack(); render(); toast('Демо-данные восстановлены');
+    }
+  });
+}
+
+// семья
+function openFamily() {
+  const st = S(); const p = plan();
+  openSheet(`<h3>Профили</h3>
+    <div class="list">${st.members.map(m => `<button class="list-item" data-m="${m.id}">
+      <span class="avatar">${esc(m.name[0])}</span>
+      <span class="li-main">${esc(m.name)}<small>${esc(m.relation || '')}${m.age ? ` · ${m.age} ${plural(m.age, 'год', 'года', 'лет')}` : ''} · ${st.docs.filter(d => d.memberId === m.id).length} док.</small></span>
+      ${m.id === st.currentMemberId ? '<svg class="check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>' : ''}</button>`).join('')}</div>
+    <button class="btn" data-m="__add" style="width:100%">+ Добавить члена семьи</button>
+    <p class="disclaimer">Тариф ${p.name}: до ${p.family} ${plural(p.family, 'члена', 'членов', 'членов')} семьи.</p>`, e => {
+    const b = e.target.closest('[data-m]'); if (!b) return;
+    if (b.dataset.m === '__add') {
+      if (st.members.length - 1 >= p.family) { toast(`На тарифе ${p.name} лимит членов семьи`); return openPlans(); }
+      return openAddMember();
+    }
+    st.currentMemberId = b.dataset.m; save(); haptic();
+    if (zoneOpen) closeZone(true);
+    goBack(); render(); toast(`Профиль: ${member().name}`);
+  });
+}
+
+function openAddMember() {
+  openSheet(`<h3>Новый профиль</h3>
+    <form class="form" id="mform">
+      <label>Имя и фамилия<input name="name" required placeholder="Например, Маша Мирских"></label>
+      <label>Кем приходится<select name="relation"><option>Сын</option><option>Дочь</option><option>Мама</option><option>Папа</option><option>Брат</option><option>Сестра</option><option>Партнёр</option><option>Другое</option></select></label>
+      <div class="row3"><label>Возраст<input name="age" type="number" inputmode="numeric" min="0" max="120"></label>
+      <label>Рост, см<input name="height" type="number" inputmode="numeric"></label>
+      <label>Вес, кг<input name="weight" type="number" inputmode="numeric"></label></div>
+      <button class="btn primary" type="submit">Сохранить</button>
+    </form>`);
+  $('#mform').onsubmit = e => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const name = String(f.get('name') || '').trim(); if (!name) return;
+    const st = S();
+    const m = { id: uid('m'), name, relation: f.get('relation'), age: +f.get('age') || null, height: +f.get('height') || null, weight: +f.get('weight') || null };
+    st.members.push(m); st.currentMemberId = m.id; save(); hapticOk();
+    goBack(); render(); toast(`Добавлен профиль: ${name}`);
+  };
+}
+
+// тарифы
+function openPlans() {
+  const st = S(); const p = plan();
+  const pct = p.files === Infinity ? 5 : Math.min(100, (st.docs.length / p.files) * 100);
+  openSheet(`<h3>Тарифы</h3>
+    <div class="list"><div class="list-item"><div class="li-main">Файлов: ${st.docs.length} из ${p.files === Infinity ? '∞' : p.files}
+      <div class="meter"><i style="width:${pct}%"></i></div><small>Членов семьи: ${st.members.length - 1} из ${p.family}</small></div></div></div>
+    <div class="plans">${Object.values(PLANS).map(x => `<div class="plan ${x.id === p.id ? 'current' : ''}">
+      <div class="plan-head"><b>${x.name}</b><span>${x.price ? `${x.price}₽<small>/мес</small>` : '0₽'}</span></div>
+      <ul>${x.perks.map(k => `<li>${esc(k)}</li>`).join('')}</ul>
+      ${x.id === p.id ? '<button class="btn" disabled style="width:100%">Текущий тариф</button>' : `<button class="btn ${x.price ? 'red' : ''}" data-plan="${x.id}" style="width:100%">${x.price ? `Подключить за ${x.price}₽` : 'Перейти на Free'}</button>`}
+    </div>`).join('')}</div>
+    <p class="disclaimer">Прототип: оплата не подключена, тариф переключается сразу для демонстрации.</p>`, e => {
+    const b = e.target.closest('[data-plan]'); if (!b) return;
+    st.plan = b.dataset.plan; save(); hapticOk();
+    toast(`Тариф ${PLANS[st.plan].name} включён (демо, без оплаты)`);
+    openPlans();
+  });
+}
+
+// редактирование документа
+function openEditDoc(id) {
+  const d = doc(id); if (!d) return;
+  const st = S();
+  openSheet(`<h3>Документ</h3>
+    <form class="form" id="dform">
+      <label>Название<input name="title" value="${esc(d.title)}" required></label>
+      <div class="row2">
+        <label>Тип<select name="category">${CATEGORIES.map(c => `<option value="${c.id}" ${c.id === d.category ? 'selected' : ''}>${c.name}</option>`).join('')}</select></label>
+        <label>Дата<input name="date" type="date" value="${esc(d.date || '')}"></label>
+      </div>
+      <label>Клиника<input name="clinic" value="${esc(d.clinic || '')}" placeholder="Например, HELIX"></label>
+      <div class="row2">
+        <label>Зона тела<select name="zone"><option value="">—</option>${ZONES.map(z => `<option value="${z.id}" ${z.id === d.zone ? 'selected' : ''}>${z.name}</option>`).join('')}</select></label>
+        <label>Профиль<select name="memberId">${st.members.map(m => `<option value="${m.id}" ${m.id === d.memberId ? 'selected' : ''}>${esc(firstName(m))}</option>`).join('')}</select></label>
+      </div>
+      <button class="btn primary" type="submit">Сохранить</button>
+    </form>`);
+  $('#dform').onsubmit = e => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    Object.assign(d, { title: f.get('title').trim() || d.title, category: f.get('category'), date: f.get('date') || d.date,
+      clinic: f.get('clinic').trim(), zone: f.get('zone') || null, memberId: f.get('memberId') });
+    save(); hapticOk(); goBack();
+    if (!$('#doc-view').hidden) openDoc(id);
+    if (!$('#chat').hidden) renderChat();
+    render(); toast('Сохранено');
+  };
+}
+
+// быстрые действия
+function openQuick() {
+  openSheet(`<h3>Что сделать?</h3><div class="list">
+    <button class="list-item" data-a="upload"><span class="li-main">📄 Загрузить документ<small>Фото или PDF</small></span></button>
+    <button class="list-item" data-a="find"><span class="li-main">🔎 Найти документ<small>«ЭКГ за прошлый год»</small></span></button>
+    <button class="list-item" data-a="note"><span class="li-main">📝 Записать самочувствие<small>Попадёт в дневник и на зону тела</small></span></button>
+    <button class="list-item" data-a="family"><span class="li-main">👨‍👩‍👦 Сменить профиль<small>Сейчас: ${esc(member().name)}</small></span></button>
+    <button class="list-item" data-a="clear"><span class="li-main">🧹 Очистить переписку</span></button>
+  </div>`, e => {
+    const b = e.target.closest('[data-a]'); if (!b) return;
+    const a = b.dataset.a;
+    if (a === 'family') return openFamily();
+    goBack();
+    if (a === 'upload') pickFile();
+    if (a === 'find') openChat('Найди ');
+    if (a === 'note') openChat('Зафиксируй: ');
+    if (a === 'clear') { S().chat = []; save(); renderChat(); }
+  });
+}
+$('#quick-btn').addEventListener('click', () => { haptic(); openQuick(); });
+$('#chat-actions').addEventListener('click', () => { haptic(); openQuick(); });
+
+/* ---------- поделиться ---------- */
+function profileShareText() {
+  const m = member(); const docs = docsOf().sort((a, b) => b.date.localeCompare(a.date));
+  return `Медкарта: ${m.name}\n${m.age ? m.age + ' ' + plural(m.age, 'год', 'года', 'лет') + ' · ' : ''}${m.weight ? m.weight + ' кг · ' : ''}${m.height ? m.height + ' см' : ''}\n\nДокументы (${docs.length}):\n`
+    + docs.slice(0, 15).map(d => `• ${ru(d.date)} — ${d.title}${d.clinic ? ' (' + d.clinic + ')' : ''}`).join('\n') + '\n\n— из Aira';
+}
+async function shareText(text) {
+  haptic();
+  if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(text); toast('Скопировано — вставьте в чат с врачом'); }
+  catch (e) { toast('Не удалось поделиться'); }
+}
+$$('[data-share]').forEach(b => b.addEventListener('click', () => shareText(profileShareText())));
+
+/* ---------- старт ---------- */
+if (!window.AIRA_DEMO) toast('Не удалось загрузить демо-данные');
+const startParam = tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param;
+$$('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+render();
+initBody();
+if (startParam === 'chat') openChat();

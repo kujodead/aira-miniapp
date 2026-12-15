@@ -1,0 +1,127 @@
+// Состояние приложения. Всё хранится только на устройстве пользователя:
+// метаданные — в localStorage, сами файлы — в IndexedDB.
+
+const KEY = 'aira.state.v1';
+
+export const CATEGORIES = [
+  { id: 'blood', name: 'Кровь' },
+  { id: 'urine', name: 'Моча' },
+  { id: 'recipe', name: 'Рецепты' },
+  { id: 'ecg', name: 'ЭКГ' },
+  { id: 'flg', name: 'ФЛГ' },
+  { id: 'mri', name: 'МРТ' },
+  { id: 'ct', name: 'КТ' },
+  { id: 'xray', name: 'Рентген' },
+  { id: 'dent', name: 'Стоматология' },
+  { id: 'consult', name: 'Заключения' },
+  { id: 'cert', name: 'Справки' },
+  { id: 'other', name: 'Другое' },
+];
+
+export const ZONES = [
+  { id: 'head', name: 'Голова' },
+  { id: 'jaw', name: 'Зубы и челюсть' },
+  { id: 'heart', name: 'Сердце' },
+  { id: 'lungs', name: 'Лёгкие' },
+  { id: 'stomach', name: 'Живот и ЖКТ' },
+  { id: 'back', name: 'Спина' },
+  { id: 'knee', name: 'Колено' },
+];
+
+export const PLANS = {
+  free: { id: 'free', name: 'Free', price: 0, files: 20, family: 0, ai: 3,
+    perks: ['Загрузка фото, PDF и скриншотов', 'До 20 файлов за всё время', 'До 3 AI-запросов в месяц'] },
+  pro: { id: 'pro', name: 'Pro', price: 149, files: 50, family: 1, ai: 7,
+    perks: ['Всё из Free', 'До 50 файлов', 'До 7 AI-запросов в месяц', 'Поиск документов и AI-сводка', 'Цифровой двойник — можно поделиться с семьёй', '1 член семьи, без рекламы'] },
+  premium: { id: 'premium', name: 'Premium', price: 199, files: Infinity, family: 2, ai: Infinity,
+    perks: ['Всё из Pro', 'Без ограничений на файлы и AI-запросы', 'До 2 членов семьи'] },
+};
+
+export const catName = id => (CATEGORIES.find(c => c.id === id) || { name: 'Другое' }).name;
+export const zoneName = id => (ZONES.find(z => z.id === id) || { name: '' }).name;
+
+function seed() {
+  const d = window.AIRA_DEMO || { members: [], docs: [], events: [], notes: [] };
+  const clone = x => JSON.parse(JSON.stringify(x));
+  return {
+    version: 1,
+    members: clone(d.members),
+    docs: clone(d.docs),
+    events: clone(d.events),
+    notes: clone(d.notes),
+    favorites: ['d1', 'd7', 'd17'],
+    currentMemberId: (d.members[0] || {}).id,
+    plan: 'pro',
+    chat: [],
+    seq: 1000,
+  };
+}
+
+let state = load();
+
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) { /* ignore */ }
+  return seed();
+}
+
+export function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { console.warn('save failed', e); }
+}
+
+export const S = () => state;
+export const uid = p => `${p}${++state.seq}`;
+export const member = id => state.members.find(m => m.id === (id || state.currentMemberId));
+export const doc = id => state.docs.find(d => d.id === id);
+export const docsOf = memberId => state.docs.filter(d => d.memberId === (memberId || state.currentMemberId));
+export const isFav = id => state.favorites.includes(id);
+export const plan = () => PLANS[state.plan] || PLANS.free;
+
+export function toggleFav(id) {
+  state.favorites = isFav(id) ? state.favorites.filter(x => x !== id) : [...state.favorites, id];
+  save();
+  return isFav(id);
+}
+
+export async function resetAll() {
+  localStorage.removeItem(KEY);
+  await idbClear();
+  state = seed();
+  save();
+}
+
+/* ---------- IndexedDB для файлов ---------- */
+let dbp;
+function db() {
+  if (!dbp) dbp = new Promise((res, rej) => {
+    const r = indexedDB.open('aira', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('files');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+  return dbp;
+}
+function tx(mode, fn) {
+  return db().then(d => new Promise((res, rej) => {
+    const t = d.transaction('files', mode);
+    const req = fn(t.objectStore('files'));
+    t.oncomplete = () => res(req && req.result);
+    t.onerror = () => rej(t.error);
+  }));
+}
+export const idbPut = (id, blob) => tx('readwrite', s => s.put(blob, id));
+export const idbGet = id => tx('readonly', s => s.get(id));
+export const idbDel = id => tx('readwrite', s => s.delete(id));
+export const idbClear = () => tx('readwrite', s => s.clear()).catch(() => {});
+
+const urlCache = new Map();
+export async function fileUrl(id) {
+  if (urlCache.has(id)) return urlCache.get(id);
+  const blob = await idbGet(id).catch(() => null);
+  if (!blob) return null;
+  const u = URL.createObjectURL(blob);
+  urlCache.set(id, u);
+  return u;
+}

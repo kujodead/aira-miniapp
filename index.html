@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <title>Aira</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="css/app.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <!-- PROFILE -->
+    <section class="screen" id="screen-profile" data-tab="profile">
+      <header class="p-head">
+        <button class="back-btn" id="zone-back" hidden aria-label="Назад">
+          <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+        </button>
+        <div class="p-head-text">
+          <button class="member-switch" id="member-switch">
+            <span class="display-name" id="p-name">—</span>
+            <svg class="chev" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg>
+          </button>
+          <h1 class="zone-title" id="zone-title" hidden></h1>
+          <div class="p-meta" id="p-meta"></div>
+        </div>
+      </header>
+      <div class="ai-row">
+        <button class="ai-bar" data-open-chat>
+          <span class="orb orb-sm"></span>
+          <span class="ai-bar-text">
+            <b>Aira AI</b>
+            <small id="ai-bar-hint">помогу найти анализы или другие доки</small>
+          </span>
+          <span class="ai-bar-tune" data-open-settings aria-label="Настройки">
+            <svg viewBox="0 0 24 24"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></svg>
+          </span>
+        </button>
+        <button class="share-btn" data-share aria-label="Поделиться">
+          <svg viewBox="0 0 24 24"><path d="M14 5l7 7-7 7v-4c-6 0-9 2-11 5 1-6 4-10 11-11z"/></svg>
+        </button>
+      </div>
+      <div class="body-wrap" id="body-wrap">
+        <div class="body-stage" id="body-stage">
+          <div class="body-loading" id="body-loading">Загружаю 3D-модель…</div>
+        </div>
+        <div class="zone-chips" id="zone-chips"></div>
+      </div>
+      <div class="zone-panel" id="zone-panel" hidden></div>
+    </section>
+
+    <!-- SUMMARY -->
+    <section class="screen" id="screen-summary" data-tab="summary" hidden>
+      <header class="s-head">
+        <h1 class="screen-title">Сводка</h1>
+        <button class="icon-btn" id="summary-upload" aria-label="Загрузить документ">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+      </header>
+      <div class="ai-row">
+        <button class="ai-bar" data-open-chat>
+          <span class="orb orb-sm"></span>
+          <span class="ai-bar-text"><b>Aira AI</b><small>помогу найти анализы или другие доки</small></span>
+          <span class="ai-bar-tune" data-open-settings><svg viewBox="0 0 24 24"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></svg></span>
+        </button>
+        <button class="share-btn" data-share aria-label="Поделиться"><svg viewBox="0 0 24 24"><path d="M14 5l7 7-7 7v-4c-6 0-9 2-11 5 1-6 4-10 11-11z"/></svg></button>
+      </div>
+      <nav class="cat-tabs" id="cat-tabs"></nav>
+      <div class="scroll" id="summary-scroll">
+        <div class="doc-grid" id="doc-grid"></div>
+      </div>
+    </section>
+
+    <!-- FAVORITES -->
+    <section class="screen" id="screen-favorites" data-tab="favorites" hidden>
+      <header class="s-head"><h1 class="screen-title">Избранное</h1></header>
+      <div class="ai-row">
+        <button class="ai-bar" data-open-chat>
+          <span class="orb orb-sm"></span>
+          <span class="ai-bar-text"><b>Aira AI</b><small>помогу найти анализы или другие доки</small></span>
+          <span class="ai-bar-tune" data-open-settings><svg viewBox="0 0 24 24"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></svg></span>
+        </button>
+        <button class="share-btn" data-share aria-label="Поделиться"><svg viewBox="0 0 24 24"><path d="M14 5l7 7-7 7v-4c-6 0-9 2-11 5 1-6 4-10 11-11z"/></svg></button>
+      </div>
+      <div class="scroll"><div id="fav-list"></div></div>
+    </section>
+
+    <!-- TAB BAR -->
+    <nav class="tabbar" id="tabbar">
+      <button data-tab="favorites">
+        <svg viewBox="0 0 24 24" class="fill"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>
+        <span>Избранное</span>
+      </button>
+      <button data-tab="summary">
+        <svg viewBox="0 0 24 24" class="fill"><path d="M8 2h7l4 4v11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm6 1.5V7h3.5z"/><path d="M4 6v13a3 3 0 0 0 3 3h9v-1.5H7A1.5 1.5 0 0 1 5.5 19V6z"/></svg>
+        <span>Сводка</span>
+      </button>
+      <button data-tab="profile">
+        <svg viewBox="0 0 24 24" class="fill"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 4a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zm0 14a8 8 0 0 1-6.1-2.8C7.2 15.4 9.5 14.5 12 14.5s4.8.9 6.1 2.7A8 8 0 0 1 12 20z"/></svg>
+        <span>Профиль</span>
+      </button>
+    </nav>
+
+    <!-- CHAT (overlay) -->
+    <section class="overlay chat" id="chat" hidden>
+      <header class="chat-top">
+        <button class="icon-btn ghost" id="chat-actions" aria-label="Быстрые действия">
+          <svg viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="2"/><path d="M6 5h12"/></svg>
+        </button>
+        <button class="close-btn" id="chat-close" aria-label="Закрыть">
+          <svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>
+        </button>
+      </header>
+      <div class="chat-hero" id="chat-hero">
+        <div class="hero-glow"></div>
+        <span class="orb orb-xl"></span>
+        <div class="logo">Aira</div>
+      </div>
+      <div class="chat-scroll" id="chat-scroll">
+        <div class="suggests" id="suggests"></div>
+        <div class="messages" id="messages"></div>
+      </div>
+      <form class="composer" id="composer">
+        <textarea id="composer-input" rows="1" placeholder="Message" autocomplete="off"></textarea>
+        <div class="composer-row">
+          <button type="button" class="icon-btn ghost" id="attach-btn" aria-label="Прикрепить файл">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+          </button>
+          <button type="button" class="icon-btn ghost" id="quick-btn" aria-label="Команды">
+            <svg viewBox="0 0 24 24"><circle cx="7.5" cy="7.5" r="2.5"/><circle cx="16.5" cy="7.5" r="2.5"/><circle cx="7.5" cy="16.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/></svg>
+          </button>
+          <span class="flex"></span>
+          <button type="submit" class="send-btn" aria-label="Отправить">
+            <svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- DOCUMENT (overlay) -->
+    <section class="overlay doc-view" id="doc-view" hidden></section>
+
+    <!-- SHEET -->
+    <div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
+    <div class="sheet" id="sheet" hidden></div>
+
+    <div class="toast" id="toast" hidden></div>
+    <input type="file" id="file-input" accept="image/*,application/pdf" hidden>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
