@@ -125,7 +125,8 @@ export function analyze(text, st) {
   if (NOTE.test(clean)) {
     const body = clean
       .replace(/[,.!]?\s*(пожалуйста\s*)?(зафиксир[а-яё]*|запиши|записать|отметь|сохрани)(\s+(это|это\s+в\s+дневник|в\s+дневник))?[.!]?/gi, '')
-      .replace(/\s{2,}/g, ' ').trim();
+      .replace(/\s{2,}/g, ' ').trim()
+      .replace(/^[\s:;,.!—–-]+/, '').replace(/[\s:;,—–-]+$/, '');
     return { intent: 'note', text: body ? body[0].toUpperCase() + body.slice(1) : clean,
       zone: detectZones(clean)[0] || null, memberId: detectMember(clean, st.members) };
   }

@@ -177,12 +177,16 @@ export function createBody(container, { onZone } = {}) {
     return Math.max(1.0 / t, 0.44 / (t * a)) * 1.04;
   }
 
-  function flyTo(target, azimuth, dist, ms = 650) {
-    const fromT = controls.target.clone();
-    const fromP = camera.position.clone();
-    const toT = target.clone();
-    const toP = new THREE.Vector3(Math.sin(azimuth) * dist, 0.04 * dist, Math.cos(azimuth) * dist).add(toT);
-    anim = { t0: performance.now(), ms, fromT, fromP, toT, toP };
+  // dist может быть функцией: при возврате из зоны холст меняет размер прямо во время анимации,
+  // поэтому конечная дистанция пересчитывается на каждом кадре.
+  function flyTo(target, azimuth, dist, ms = 700) {
+    anim = { t0: performance.now(), ms, fromT: controls.target.clone(), fromP: camera.position.clone(),
+      toT: target.clone(), azimuth, dist };
+  }
+  const tmpP = new THREE.Vector3();
+  function animEndPos(a) {
+    const d = typeof a.dist === 'function' ? a.dist() : a.dist;
+    return tmpP.set(Math.sin(a.azimuth) * d, 0.04 * d, Math.cos(a.azimuth) * d).add(a.toT);
   }
 
   function resize() {
@@ -229,7 +233,7 @@ export function createBody(container, { onZone } = {}) {
       let k = Math.min(1, (performance.now() - anim.t0) / anim.ms);
       const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
       controls.target.lerpVectors(anim.fromT, anim.toT, e);
-      camera.position.lerpVectors(anim.fromP, anim.toP, e);
+      camera.position.lerpVectors(anim.fromP, animEndPos(anim), e);
       if (k >= 1) anim = null;
     }
     for (const [id, { sp }] of Object.entries(spots)) {
@@ -260,7 +264,7 @@ export function createBody(container, { onZone } = {}) {
     },
     reset() {
       focused = null;
-      flyTo(homeTarget, 0, fitDistance());
+      flyTo(homeTarget, 0, fitDistance, 750);
     },
     setActive(on) {
       if (on && !running) { running = true; clock.getDelta(); loop(); }

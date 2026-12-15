@@ -1,7 +1,8 @@
 // Состояние приложения. Всё хранится только на устройстве пользователя:
 // метаданные — в localStorage, сами файлы — в IndexedDB.
 
-const KEY = 'aira.state.v1';
+const KEY = 'aira.state.v2'; // v2: демо-профиль «Студент Студентович»
+try { localStorage.removeItem('aira.state.v1'); } catch (e) { /* ignore */ }
 
 export const CATEGORIES = [
   { id: 'blood', name: 'Кровь' },

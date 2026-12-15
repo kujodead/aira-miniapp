@@ -33,6 +33,20 @@ function toast(msg, ms = 2400) {
   toast._t = setTimeout(() => (t.hidden = true), ms);
 }
 
+/* ---------- показ / скрытие с анимацией ---------- */
+const isOpen = el => !el.hidden && !el.classList.contains('leaving');
+function show(el) {
+  clearTimeout(el._leaveT);
+  el.classList.remove('leaving');
+  el.hidden = false;
+}
+function leave(el, ms = 220, done) {
+  if (el.hidden) return;
+  el.classList.add('leaving');
+  clearTimeout(el._leaveT);
+  el._leaveT = setTimeout(() => { el.hidden = true; el.classList.remove('leaving'); done && done(); }, ms);
+}
+
 /* ---------- back stack (кнопка «Назад» Telegram + свои) ---------- */
 const backStack = [];
 function pushBack(fn) {
@@ -66,7 +80,11 @@ function setTab(t) {
   if (t === tab) return;
   if (zoneOpen) closeZone(true);
   tab = t;
-  $$('.screen').forEach(s => (s.hidden = s.dataset.tab !== t));
+  $$('.screen').forEach(s => {
+    s.hidden = s.dataset.tab !== t;
+    s.classList.remove('tab-in');
+    if (!s.hidden) { void s.offsetWidth; s.classList.add('tab-in'); }
+  });
   $$('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
   body3d && body3d.setActive(t === 'profile');
   try { tg && tg.HapticFeedback && tg.HapticFeedback.selectionChanged(); } catch (e) {}
@@ -96,9 +114,20 @@ function zoneStats(memberId) {
   return res;
 }
 
+// длинное имя уменьшаем, чтобы оно помещалось целиком (от 26px до 17px)
+function fitName() {
+  const el = $('#p-name');
+  if (!el.offsetParent) return;
+  let size = 26;
+  el.style.fontSize = size + 'px';
+  while (el.scrollWidth > el.clientWidth + 1 && size > 17) el.style.fontSize = --size + 'px';
+}
+window.addEventListener('resize', fitName);
+
 function renderProfile() {
   const m = member();
   $('#p-name').textContent = m ? m.name : '—';
+  fitName();
   $('#p-meta').textContent = m ? [m.age && `${m.age} ${plural(m.age, 'год', 'года', 'лет')}`, m.weight && `${m.weight}кг`, m.height && `${m.height} см`].filter(Boolean).join(' • ') : '';
   const stats = zoneStats(m.id);
   body3d && body3d.setZones(Object.keys(stats));
@@ -126,7 +155,9 @@ function openZone(id) {
   zt.hidden = false;
   zt.textContent = zoneName(id);
   $('#ai-bar-hint').textContent = 'помогу внести или что-то вспомнить';
-  $('#zone-panel').hidden = false;
+  const panel = $('#zone-panel');
+  show(panel);
+  panel.scrollTop = 0;
   renderZonePanel(id);
   body3d && body3d.focus(id);
   if (!wasOpen) pushBack(closeZoneBack);
@@ -136,13 +167,20 @@ function closeZone(silent) {
   if (silent) dropBack(closeZoneBack);
   zoneOpen = null;
   const scr = $('#screen-profile');
+  const panel = $('#zone-panel');
+  if (!silent && !panel.hidden) {
+    // панель гаснет и схлопывается, а 3D-область плавно растягивается обратно
+    leave(panel, 520);
+  } else {
+    panel.hidden = true;
+  }
   scr.classList.remove('zone-mode');
   $('#zone-back').hidden = true;
   $('#member-switch').hidden = false;
+  fitName();
   $('#p-meta').hidden = false;
   $('#zone-title').hidden = true;
   $('#ai-bar-hint').textContent = 'помогу найти анализы или другие доки';
-  $('#zone-panel').hidden = true;
   body3d && body3d.reset();
 }
 
@@ -223,7 +261,7 @@ function openDoc(id) {
   const d = doc(id); if (!d) return;
   haptic();
   const v = $('#doc-view');
-  const wasOpen = !v.hidden;
+  const wasOpen = isOpen(v);
   const evs = S().events.filter(e => (e.docIds || []).includes(id));
   v.innerHTML = `
     <header class="dv-head">
@@ -244,7 +282,7 @@ function openDoc(id) {
       </div>
       <p class="disclaimer">Aira хранит и находит документы, но не толкует результаты и не даёт медицинских рекомендаций. Обсудите документ с вашим врачом.</p>
     </div>`;
-  v.hidden = false;
+  show(v);
   v.scrollTop = 0;
   v.onclick = async e => {
     const a = e.target.closest('[data-act]'); if (!a) return;
@@ -266,7 +304,7 @@ function openDoc(id) {
   if (!wasOpen) pushBack(closeDoc);
   if (d.upload) renderUploadPreview(d);
 }
-function closeDoc() { $('#doc-view').hidden = true; }
+function closeDoc() { leave($('#doc-view')); }
 
 async function renderUploadPreview(d) {
   const box = $('#up-prev'); if (!box) return;
@@ -305,14 +343,14 @@ const bulb = '<svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3
 
 function openChat(prefill) {
   const c = $('#chat');
-  if (c.hidden) { c.hidden = false; pushBack(closeChat); renderChat(); }
+  if (!isOpen(c)) { show(c); pushBack(closeChat); renderChat(); }
   if (typeof prefill === 'string') {
     const inp = $('#composer-input');
     inp.value = prefill; autoGrow(); inp.focus();
     inp.setSelectionRange(prefill.length, prefill.length);
   }
 }
-function closeChat() { $('#chat').hidden = true; render(); }
+function closeChat() { leave($('#chat')); render(); }
 $$('[data-open-chat]').forEach(b => b.addEventListener('click', e => { if (e.target.closest('[data-open-settings]')) return; haptic(); openChat(); }));
 $('#chat-close').addEventListener('click', goBack);
 
@@ -348,7 +386,7 @@ function push(msg) {
   st.chat.push(msg);
   if (st.chat.length > 80) st.chat = st.chat.slice(-80);
   save();
-  if (!$('#chat').hidden) renderChat();
+  if (isOpen($('#chat'))) renderChat();
 }
 
 function typing() {
@@ -529,13 +567,13 @@ async function handleFile(file) {
 /* ---------- шторки (sheets) ---------- */
 function openSheet(html, onClick) {
   const sh = $('#sheet'), bd = $('#sheet-backdrop');
-  const wasOpen = !sh.hidden;
+  const wasOpen = isOpen(sh);
   sh.innerHTML = `<div class="grab"></div>${html}`;
-  sh.hidden = false; bd.hidden = false;
+  show(sh); show(bd);
   sh.onclick = onClick || null;
   if (!wasOpen) pushBack(closeSheet);
 }
-function closeSheet() { $('#sheet').hidden = true; $('#sheet-backdrop').hidden = true; }
+function closeSheet() { leave($('#sheet')); leave($('#sheet-backdrop')); }
 $('#sheet-backdrop').addEventListener('click', goBack);
 
 function confirmBox(text) {
@@ -556,7 +594,7 @@ function openSettings() {
     </div>
     <div class="list">
       <button class="list-item" data-s="privacy"><span class="li-main">Данные и приватность<small>Где хранятся документы</small></span>›</button>
-      <button class="list-item" data-s="reset"><span class="li-main" style="color:#ff6b6b">Сбросить демо-данные<small>Вернуть профиль Гоши к исходному виду</small></span></button>
+      <button class="list-item" data-s="reset"><span class="li-main" style="color:#ff6b6b">Сбросить демо-данные<small>Вернуть демо-профиль к исходному виду</small></span></button>
     </div>`, async e => {
     const b = e.target.closest('[data-s]'); if (!b) return;
     const s = b.dataset.s;
@@ -565,7 +603,7 @@ function openSettings() {
     if (s === 'privacy') openSheet(`<h3>Данные и приватность</h3>
       <div class="list"><div class="list-item"><div class="li-main">Это прототип. Все документы и записи хранятся <b>только на этом устройстве</b> — в памяти браузера Telegram. Никуда не отправляются.</div></div>
       <div class="list-item"><div class="li-main">Aira не ставит диагнозы, не толкует анализы и не даёт медицинских рекомендаций. Она только хранит, находит и показывает ваши документы.</div></div>
-      <div class="list-item"><div class="li-main">Демо-профиль «Гоша Мирских» вымышлен.</div></div></div>`);
+      <div class="list-item"><div class="li-main">Демо-профиль «Студент Студентович» вымышлен.</div></div></div>`);
     if (s === 'reset') {
       if (!(await confirmBox('Сбросить все изменения и загруженные файлы?'))) return;
       await resetAll(); while (backStack.length) goBack(); render(); toast('Демо-данные восстановлены');
@@ -597,7 +635,7 @@ function openFamily() {
 function openAddMember() {
   openSheet(`<h3>Новый профиль</h3>
     <form class="form" id="mform">
-      <label>Имя и фамилия<input name="name" required placeholder="Например, Маша Мирских"></label>
+      <label>Имя и фамилия<input name="name" required placeholder="Например, Маша Студентович"></label>
       <label>Кем приходится<select name="relation"><option>Сын</option><option>Дочь</option><option>Мама</option><option>Папа</option><option>Брат</option><option>Сестра</option><option>Партнёр</option><option>Другое</option></select></label>
       <div class="row3"><label>Возраст<input name="age" type="number" inputmode="numeric" min="0" max="120"></label>
       <label>Рост, см<input name="height" type="number" inputmode="numeric"></label>
@@ -659,8 +697,8 @@ function openEditDoc(id) {
     Object.assign(d, { title: f.get('title').trim() || d.title, category: f.get('category'), date: f.get('date') || d.date,
       clinic: f.get('clinic').trim(), zone: f.get('zone') || null, memberId: f.get('memberId') });
     save(); hapticOk(); goBack();
-    if (!$('#doc-view').hidden) openDoc(id);
-    if (!$('#chat').hidden) renderChat();
+    if (isOpen($('#doc-view'))) openDoc(id);
+    if (isOpen($('#chat'))) renderChat();
     render(); toast('Сохранено');
   };
 }
