@@ -101,6 +101,7 @@ export function toggleFav(id) {
 export async function resetAll() {
   localStorage.removeItem(KEY);
   await idbClear();
+  dropUrls();
   state = seed();
   save();
 }
@@ -129,7 +130,24 @@ export const idbGet = id => tx('readonly', s => s.get(id));
 export const idbDel = id => tx('readwrite', s => s.delete(id));
 export const idbClear = () => tx('readwrite', s => s.clear()).catch(() => {});
 
+/* ---------- резервная копия ---------- */
+export async function exportFiles() {
+  const known = new Set(state.docs.filter(d => d.upload).map(d => d.id));
+  const keys = await tx('readonly', s => s.getAllKeys());
+  const files = [];
+  for (const id of keys) if (known.has(id)) files.push({ id, blob: await idbGet(id) });
+  return files;
+}
+// файлы меняются одной транзакцией: либо все, либо ни одного
+export async function replaceAll(next, files) {
+  await tx('readwrite', s => { s.clear(); files.forEach(f => s.put(f.blob, f.id)); });
+  dropUrls();
+  state = next;
+  save();
+}
+
 const urlCache = new Map();
+function dropUrls() { urlCache.forEach(u => URL.revokeObjectURL(u)); urlCache.clear(); }
 export async function fileUrl(id) {
   if (urlCache.has(id)) return urlCache.get(id);
   const blob = await idbGet(id).catch(() => null);

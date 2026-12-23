@@ -2,21 +2,13 @@ import { S, save, uid, member, doc, docsOf, isFav, toggleFav, plan, resetAll, PL
   catName, zoneName, idbPut, idbDel, fileUrl } from './store.js';
 import { analyze, guessMeta, detectMember, ru, iso, pad } from './search.js';
 import { card, paper, metaGrid, esc } from './docviews.js';
+import { isInstalled, isIOS, canPrompt, install, onInstallChange, keepStorage, startOffline } from './pwa.js';
+import { makeBackup, restoreBackup } from './backup.js';
 
-/* ---------- Telegram ---------- */
-const tg = window.Telegram && window.Telegram.WebApp;
-const inTg = !!(tg && tg.initData);
-if (tg) {
-  try {
-    tg.ready(); tg.expand();
-    tg.setHeaderColor && tg.setHeaderColor('#000000');
-    tg.setBackgroundColor && tg.setBackgroundColor('#000000');
-    tg.setBottomBarColor && tg.setBottomBarColor('#1b1b1d');
-    tg.disableVerticalSwipes && tg.disableVerticalSwipes();
-  } catch (e) { /* старые клиенты */ }
-}
-const haptic = (t = 'light') => { try { tg && tg.HapticFeedback && tg.HapticFeedback.impactOccurred(t); } catch (e) {} };
-const hapticOk = () => { try { tg && tg.HapticFeedback && tg.HapticFeedback.notificationOccurred('success'); } catch (e) {} };
+/* ---------- тактильный отклик (Android) ---------- */
+const buzz = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+const haptic = () => buzz(8);
+const hapticOk = () => buzz([12, 40, 12]);
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -26,8 +18,9 @@ const hhmm = s => s ? s.slice(11, 16) : '';
 const firstName = m => m ? m.name.split(' ')[0] : '';
 const nameGen = m => { const f = firstName(m); return /а$/.test(f) ? f.slice(0, -1) + 'ы' : /я$/.test(f) ? f.slice(0, -1) + 'и' : f + 'а'; };
 
-function toast(msg, ms = 2400) {
+function toast(msg, ms = 2400, onClick = null) {
   const t = $('#toast');
+  t.onclick = onClick;
   t.textContent = msg; t.hidden = false;
   clearTimeout(toast._t);
   toast._t = setTimeout(() => (t.hidden = true), ms);
@@ -47,23 +40,24 @@ function leave(el, ms = 220, done) {
   el._leaveT = setTimeout(() => { el.hidden = true; el.classList.remove('leaving'); done && done(); }, ms);
 }
 
-/* ---------- back stack (кнопка «Назад» Telegram + свои) ---------- */
+/* ---------- back stack (системная кнопка и жест «Назад» + свои) ---------- */
 const backStack = [];
-function pushBack(fn) {
-  backStack.push(fn);
-  if (tg && tg.BackButton) tg.BackButton.show();
-}
-function goBack() {
-  const fn = backStack.pop();
-  if (fn) fn();
-  if (!backStack.length && tg && tg.BackButton) tg.BackButton.hide();
-}
+// Пока открыт экран поверх, в истории лежит одна запись-«страж»:
+// системное «Назад» снимает её и закрывает верхний экран, а не всё приложение.
+let guard = !!(history.state && history.state.guard);
+function setGuard() { if (!guard) { history.pushState({ guard: true }, ''); guard = true; } }
+function pushBack(fn) { backStack.push(fn); setGuard(); }
+function goBack() { const fn = backStack.pop(); if (fn) fn(); }
 function dropBack(fn) {
   const i = backStack.lastIndexOf(fn);
   if (i >= 0) backStack.splice(i, 1);
-  if (!backStack.length && tg && tg.BackButton) tg.BackButton.hide();
 }
-if (tg && tg.BackButton) tg.BackButton.onClick(goBack);
+window.addEventListener('popstate', () => {
+  guard = false;
+  if (!backStack.length) return history.back();
+  goBack();
+  if (backStack.length) setGuard();
+});
 
 /* ---------- изображения из IndexedDB ---------- */
 async function hydrate(root = document) {
@@ -87,7 +81,7 @@ function setTab(t) {
   });
   $$('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
   body3d && body3d.setActive(t === 'profile');
-  try { tg && tg.HapticFeedback && tg.HapticFeedback.selectionChanged(); } catch (e) {}
+  haptic();
   render();
 }
 $$('.tabbar [data-tab]').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
@@ -347,7 +341,7 @@ async function renderUploadPreview(d) {
   if (d.mime && d.mime.startsWith('image/')) { box.innerHTML = `<img src="${url}" alt="">`; return; }
   try {
     const pdfjs = await loadPdfJs();
-    const pdf = await pdfjs.getDocument(url).promise;
+    const pdf = await pdfjs.getDocument({ url, isEvalSupported: false }).promise;
     const page = await pdf.getPage(1);
     const vp0 = page.getViewport({ scale: 1 });
     const scale = (box.clientWidth * 2) / vp0.width;
@@ -547,10 +541,12 @@ $('#attach-btn').addEventListener('click', () => { haptic(); openAdd(); });
 $('#file-input').addEventListener('change', e => { const f = e.target.files[0]; if (f) handleFile(f); });
 $('#camera-input').addEventListener('change', e => { const f = e.target.files[0]; if (f) handleFile(f); });
 
-let pdfjsP;
+const PDFJS = new URL('vendor/pdf.min.mjs', document.baseURI).href;
+const PDFJS_WORKER = new URL('vendor/pdf.worker.min.mjs', document.baseURI).href;
+let pdfjsP; // isEvalSupported: false закрывает уязвимость CVE-2024-4367 этой версии pdf.js
 function loadPdfJs() {
-  if (!pdfjsP) pdfjsP = import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.0.379/build/pdf.min.mjs').then(m => {
-    m.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.0.379/build/pdf.worker.min.mjs';
+  if (!pdfjsP) pdfjsP = import(PDFJS).then(m => {
+    m.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
     return m;
   });
   return pdfjsP;
@@ -558,7 +554,7 @@ function loadPdfJs() {
 async function pdfText(file) {
   try {
     const pdfjs = await loadPdfJs();
-    const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+    const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise;
     let out = '';
     for (let i = 1; i <= Math.min(pdf.numPages, 3); i++) {
       const pg = await pdf.getPage(i);
@@ -577,7 +573,8 @@ async function handleFile(file) {
   openChat();
   const st = S();
   const id = uid('u');
-  await idbPut(id, file);
+  try { await idbPut(id, file); } catch (e) { console.warn(e); return toast('Не хватает места на телефоне, файл не сохранён'); }
+  keepStorage();
   push({ from: 'user', kind: 'file', fileId: id, name: file.name, size: file.size, mime: isPdf ? 'application/pdf' : file.type });
   const stop = typing();
   const text = isPdf ? await pdfText(file) : '';
@@ -612,12 +609,7 @@ function openSheet(html, onClick) {
 function closeSheet() { leave($('#sheet')); leave($('#sheet-backdrop')); }
 $('#sheet-backdrop').addEventListener('click', goBack);
 
-function confirmBox(text) {
-  return new Promise(res => {
-    if (inTg && tg.showConfirm) tg.showConfirm(text, ok => res(ok));
-    else res(window.confirm(text));
-  });
-}
+const confirmBox = async text => window.confirm(text);
 
 // настройки
 $$('[data-open-settings]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); haptic(); openSettings(); }));
@@ -629,6 +621,10 @@ function openSettings() {
       <button class="list-item" data-s="plans"><span class="avatar" style="background:#2b1a1a">★</span><span class="li-main">Тариф ${p.name}<small>Файлов: ${st.docs.length} из ${p.files === Infinity ? '∞' : p.files}</small></span>›</button>
     </div>
     <div class="list">
+      ${isInstalled() ? '' : '<button class="list-item" data-s="install"><span class="li-main">Установить на телефон<small>Иконка на экране и работа без интернета</small></span>›</button>'}
+      <button class="list-item" data-s="backup"><span class="li-main">Резервная копия<small>Сохранить архив или восстановить на новом телефоне</small></span>›</button>
+    </div>
+    <div class="list">
       <button class="list-item" data-s="privacy"><span class="li-main">Данные и приватность<small>Где хранятся документы</small></span>›</button>
       <button class="list-item" data-s="reset"><span class="li-main" style="color:#ff6b6b">Сбросить демо-данные<small>Вернуть демо-профиль к исходному виду</small></span></button>
     </div>`, async e => {
@@ -636,8 +632,11 @@ function openSettings() {
     const s = b.dataset.s;
     if (s === 'family') openFamily();
     if (s === 'plans') openPlans();
+    if (s === 'install') openInstall();
+    if (s === 'backup') openBackup();
     if (s === 'privacy') openSheet(`<h3>Данные и приватность</h3>
-      <div class="list"><div class="list-item"><div class="li-main">Это прототип. Все документы и записи хранятся <b>только на этом устройстве</b> — в памяти браузера Telegram. Никуда не отправляются.</div></div>
+      <div class="list"><div class="list-item"><div class="li-main">Это прототип. Все документы и записи хранятся <b>только на этом устройстве</b> в памяти приложения. Никуда не отправляются.</div></div>
+      <div class="list-item"><div class="li-main">Если удалить приложение или очистить данные браузера, архив пропадёт. Сохраняйте резервную копию: Настройки → «Резервная копия».</div></div>
       <div class="list-item"><div class="li-main">Aira не ставит диагнозы, не толкует анализы и не даёт медицинских рекомендаций. Она только хранит, находит и показывает ваши документы.</div></div>
       <div class="list-item"><div class="li-main">Демо-профиль «Студент Студентович» вымышлен.</div></div></div>`);
     if (s === 'reset') {
@@ -645,6 +644,83 @@ function openSettings() {
       await resetAll(); while (backStack.length) goBack(); render(); toast('Демо-данные восстановлены');
     }
   });
+}
+
+// установка на телефон
+async function openInstall() {
+  if (canPrompt()) { if (await install()) toast('Aira появится на экране телефона'); return; }
+  const steps = isIOS()
+    ? ['Откройте эту страницу в <b>Safari</b>', 'Нажмите кнопку <b>«Поделиться»</b> (квадрат со стрелкой)', 'Выберите <b>«На экран „Домой“»</b> и нажмите «Добавить»']
+    : ['Откройте эту страницу в <b>Chrome</b>', 'Нажмите меню <b>⋮</b> справа вверху', 'Выберите <b>«Установить приложение»</b> или «Добавить на главный экран»'];
+  openSheet(`<h3>Установить Aira</h3><ol class="steps">${steps.map(x => `<li>${x}</li>`).join('')}</ol>
+    ${isIOS() ? '<p class="disclaimer">На iPhone архив в Safari и в установленном приложении раздельный. Сначала установите Aira, потом добавляйте документы. Уже добавленные можно перенести резервной копией.</p>' : ''}`);
+}
+function renderInstallCard() {
+  let hidden = false;
+  try { hidden = localStorage.getItem('aira.install.hidden') === '1'; } catch (e) { /* ignore */ }
+  $('#install-card').innerHTML = isInstalled() || hidden ? '' : `<div class="install-card">
+    <span class="li-main">Установите Aira на телефон<small>Откроется и без интернета</small></span>
+    <button class="btn primary" data-i="go">Установить</button><button class="x" data-i="hide" aria-label="Скрыть">✕</button></div>`;
+}
+$('#install-card').addEventListener('click', e => {
+  const b = e.target.closest('[data-i]'); if (!b) return;
+  if (b.dataset.i === 'go') return openInstall();
+  try { localStorage.setItem('aira.install.hidden', '1'); } catch (err) { /* ignore */ }
+  renderInstallCard();
+});
+onInstallChange(renderInstallCard);
+
+// резервная копия
+function openBackup() {
+  openSheet(`<h3>Резервная копия</h3>
+    <form class="form" id="bform">
+      <label>Придумайте пароль, не короче 8 символов<input name="p1" type="password" minlength="8" required autocomplete="new-password"></label>
+      <label>Повторите пароль<input name="p2" type="password" minlength="8" required autocomplete="new-password"></label>
+      <button class="btn primary" type="submit">Сохранить копию</button>
+    </form>
+    <p class="disclaimer">Все документы, профили и записи сохранятся в один зашифрованный файл. Переписка с Aira в него не входит. Без пароля файл не открыть, восстановить пароль нельзя.</p>
+    <div class="list" style="margin-top:14px"><button class="list-item" data-b="restore"><span class="li-main">Восстановить из копии<small>Заменит документы на этом устройстве</small></span>›</button></div>`, e => {
+    if (e.target.closest('[data-b="restore"]')) { const i = $('#backup-input'); i.value = ''; i.click(); }
+  });
+  $('#bform').onsubmit = async e => {
+    e.preventDefault();
+    const f = new FormData(e.target); const btn = e.target.querySelector('button');
+    if (f.get('p1') !== f.get('p2')) return toast('Пароли не совпадают');
+    btn.disabled = true; btn.textContent = 'Шифрую…';
+    try {
+      const url = URL.createObjectURL(await makeBackup(f.get('p1')));
+      const a = document.createElement('a');
+      a.href = url; a.download = `aira-${iso(new Date())}.aira`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      hapticOk(); goBack(); toast('Копия готова. Не забудьте пароль', 3500);
+    } catch (err) {
+      console.error(err); btn.disabled = false; btn.textContent = 'Сохранить копию'; toast('Не удалось создать копию');
+    }
+  };
+}
+$('#backup-input').addEventListener('change', e => { const f = e.target.files[0]; if (f) openRestore(f); });
+function openRestore(file) {
+  openSheet(`<h3>Восстановить архив</h3>
+    <form class="form" id="rform">
+      <label>Пароль от копии «${esc(file.name)}»<input name="p" type="password" required autocomplete="off"></label>
+      <button class="btn red" type="submit">Заменить архив</button>
+    </form>
+    <p class="disclaimer">Документы и записи на этом устройстве будут заменены данными из копии.</p>`);
+  $('#rform').onsubmit = async e => {
+    e.preventDefault();
+    const btn = e.target.querySelector('button');
+    const pass = new FormData(e.target).get('p');
+    btn.disabled = true; btn.textContent = 'Восстанавливаю…';
+    try {
+      const n = await restoreBackup(file, pass);
+      while (backStack.length) goBack();
+      render(); hapticOk(); toast(`Архив восстановлен: ${n} ${plural(n, 'документ', 'документа', 'документов')}`, 3500);
+    } catch (err) {
+      btn.disabled = false; btn.textContent = 'Заменить архив';
+      toast(err.message === 'password' ? 'Неверный пароль или файл повреждён' : err.message === 'format' ? 'Это не копия Aira' : 'Не удалось восстановить', 3500);
+    }
+  };
 }
 
 // семья
@@ -777,8 +853,10 @@ $$('[data-share]').forEach(b => b.addEventListener('click', () => shareText(prof
 
 /* ---------- старт ---------- */
 if (!window.AIRA_DEMO) toast('Не удалось загрузить демо-данные');
-const startParam = tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param;
+const openParam = new URLSearchParams(location.search).get('open');
 $$('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
 render();
+renderInstallCard();
 initBody();
-if (startParam === 'chat') openChat();
+if (openParam === 'chat') openChat();
+startOffline(apply => toast('Есть новая версия. Нажмите, чтобы обновить', 15000, apply));
