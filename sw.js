@@ -1,10 +1,10 @@
 // Работа без интернета: всё приложение сохраняется на телефоне при первом открытии.
 // ВАЖНО: при каждой выкладке меняйте VERSION, иначе у пользователей останется старая версия.
-const VERSION = '2026-12-23-2';
+const VERSION = '2026-12-23-4';
 const CACHE = `aira-app-${VERSION}`;
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/data.js', 'js/app.js', 'js/store.js', 'js/search.js', 'js/docviews.js', 'js/body3d.js', 'js/pwa.js', 'js/backup.js',
+  'js/data.js', 'js/i18n.js', 'js/app.js', 'js/store.js', 'js/search.js', 'js/docviews.js', 'js/body3d.js', 'js/figure.js', 'js/pwa.js', 'js/backup.js',
   'vendor/three.module.min.js', 'vendor/OrbitControls.js', 'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-64.png',
 ];

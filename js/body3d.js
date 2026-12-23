@@ -1,115 +1,45 @@
-// Каркасная 3D-фигура человека (three.js), собранная из примитивов — без внешних моделей.
+// Каркасная 3D-фигура человека (three.js). Сама сетка строится в figure.js, без внешних моделей.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { buildFigure } from './figure.js';
 
-export const ZONE_POS = {
-  head: [0.0, 1.72, 0.095],
-  jaw: [0.055, 1.585, 0.085],
-  heart: [0.06, 1.33, 0.125],
-  lungs: [-0.085, 1.37, 0.115],
-  stomach: [0.0, 1.11, 0.1],
-  back: [0.0, 1.22, -0.105],
-  knee: [0.095, 0.47, 0.06],
+const ZONES = { // x, высота и сторона тела; глубину находим лучом по поверхности
+  head: [0, 1.735, 1], jaw: [.026, 1.632, 1], heart: [.058, 1.335, 1], lungs: [-.085, 1.355, 1],
+  stomach: [0, 1.115, 1], back: [0, 1.2, -1], knee: [.108, .51, 1],
 };
 const ZONE_VIEW = { // азимут камеры и дистанция при фокусе
   head: [0, 0.75], jaw: [0.35, 0.62], heart: [0.15, 0.95], lungs: [-0.15, 0.95],
   stomach: [0, 0.95], back: [Math.PI, 1.0], knee: [0.3, 0.95],
 };
 
-const LINE = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42 });
-const SOLID = new THREE.MeshBasicMaterial({ color: 0x000000, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-
-/** Линии сетки без диагоналей: «квадратный» каркас как на макете */
-function gridLines(geo, rows, cols, closeCols = false) {
-  const pos = geo.attributes.position;
-  const idx = [];
-  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-    const i = r * cols + c;
-    if (c + 1 < cols) idx.push(i, i + 1);
-    else if (closeCols) idx.push(i, r * cols);
-    if (r + 1 < rows) idx.push(i, i + cols);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', pos);
-  g.setIndex(idx);
-  return g;
-}
-
-function part(geo, rows, cols) {
-  const grp = new THREE.Group();
-  const solid = new THREE.Mesh(geo, SOLID);
-  solid.userData.body = true;
-  grp.add(solid);
-  grp.add(new THREE.LineSegments(gridLines(geo, rows, cols), LINE));
-  return grp;
-}
-
-function lathe(points, segs = 24) {
-  // сглаживаем профиль сплайном — сетка получается плотнее и «органичнее»
-  const raw = points.map(([r, y]) => new THREE.Vector2(r, y));
-  const pts = new THREE.SplineCurve(raw).getPoints(Math.round(raw.length * 2.6));
-  const geo = new THREE.LatheGeometry(pts, segs);
-  return part(geo, segs + 1, pts.length);
-}
-
-function sphere(r, ws = 22, hs = 16) {
-  const geo = new THREE.SphereGeometry(r, ws, hs);
-  return part(geo, hs + 1, ws + 1);
-}
+const LINE = new THREE.LineBasicMaterial({ transparent: true });
+const SOLID = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
 
 function buildBody() {
+  const fig = buildFigure();
   const body = new THREE.Group();
-
-  const torso = lathe([[0.001, 0.86], [0.12, 0.87], [0.168, 0.92], [0.176, 0.99], [0.162, 1.06], [0.146, 1.12], [0.154, 1.2],
-    [0.18, 1.28], [0.196, 1.35], [0.192, 1.41], [0.165, 1.45], [0.1, 1.48], [0.056, 1.5], [0.05, 1.56], [0.001, 1.57]], 30);
-  torso.scale.z = 0.62;
-  body.add(torso);
-
-  const head = sphere(0.1, 28, 22);
-  head.scale.set(0.95, 1.2, 1.08);
-  head.position.set(0, 1.665, 0.012);
-  body.add(head);
-
-  for (const side of [1, -1]) {
-    // руки
-    const shoulder = new THREE.Group();
-    shoulder.position.set(0.19 * side, 1.43, 0);
-    shoulder.rotation.z = 0.13 * side;
-    const upper = lathe([[0.001, -0.31], [0.036, -0.3], [0.042, -0.25], [0.05, -0.14], [0.058, -0.05], [0.052, 0], [0.001, 0.03]], 16);
-    upper.scale.z = 0.9;
-    shoulder.add(upper);
-    const elbow = new THREE.Group();
-    elbow.position.y = -0.3;
-    elbow.rotation.z = 0.05 * side;
-    const fore = lathe([[0.001, -0.27], [0.027, -0.26], [0.03, -0.22], [0.042, -0.1], [0.038, -0.02], [0.001, 0.01]], 14);
-    fore.scale.z = 0.85;
-    elbow.add(fore);
-    const hand = sphere(0.045, 12, 10);
-    hand.scale.set(0.75, 1.55, 0.45);
-    hand.position.y = -0.33;
-    elbow.add(hand);
-    shoulder.add(elbow);
-    body.add(shoulder);
-
-    // ноги
-    const hip = new THREE.Group();
-    hip.position.set(0.088 * side, 0.9, 0);
-    hip.rotation.z = 0.025 * side;
-    const thigh = lathe([[0.001, -0.42], [0.048, -0.41], [0.054, -0.36], [0.07, -0.2], [0.084, -0.06], [0.078, 0], [0.001, 0.02]], 18);
-    hip.add(thigh);
-    const knee = new THREE.Group();
-    knee.position.y = -0.42;
-    knee.rotation.z = -0.02 * side;
-    const shin = lathe([[0.001, -0.4], [0.032, -0.39], [0.036, -0.33], [0.054, -0.18], [0.05, -0.05], [0.047, 0], [0.001, 0.01]], 16);
-    knee.add(shin);
-    const foot = sphere(0.05, 12, 8);
-    foot.scale.set(0.85, 0.55, 2.1);
-    foot.position.set(0, -0.425, 0.045);
-    knee.add(foot);
-    hip.add(knee);
-    body.add(hip);
-  }
+  const position = new THREE.Float32BufferAttribute(fig.position, 3);
+  const solid = new THREE.BufferGeometry();
+  solid.setAttribute('position', position);
+  solid.setIndex(fig.solid);
+  const mesh = new THREE.Mesh(solid, SOLID);
+  mesh.userData.body = true;
+  const lines = new THREE.BufferGeometry();
+  lines.setAttribute('position', position);
+  lines.setIndex(fig.lines);
+  body.add(mesh, new THREE.LineSegments(lines, LINE));
   return body;
+}
+
+function zonePositions(body) {
+  const ray = new THREE.Raycaster();
+  const res = {};
+  for (const [id, [x, y, side]] of Object.entries(ZONES)) {
+    ray.set(new THREE.Vector3(x, y, side), new THREE.Vector3(0, 0, -side));
+    const hit = ray.intersectObject(body.children[0])[0];
+    res[id] = [x, y, (hit ? hit.point.z : .1 * side) + .018 * side];
+  }
+  return res;
 }
 
 function glowTexture() {
@@ -128,7 +58,7 @@ function glowTexture() {
   return t;
 }
 
-export function createBody(container, { onZone } = {}) {
+export function createBody(container, { onZone, light = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   container.appendChild(renderer.domElement);
@@ -137,6 +67,7 @@ export function createBody(container, { onZone } = {}) {
   const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 50);
   const body = buildBody();
   scene.add(body);
+  const ZONE_POS = zonePositions(body);
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enablePan = false;
@@ -165,6 +96,18 @@ export function createBody(container, { onZone } = {}) {
     spots[id] = { sp, hit };
   }
 
+  // светлая тема: серые линии по белому телу; свечение не складываем с фоном, иначе на белом его не видно
+  function setTheme(isLight) {
+    LINE.color.set(isLight ? 0x92929b : 0xffffff);
+    LINE.opacity = isLight ? 1 : .8;
+    SOLID.color.set(isLight ? 0xffffff : 0x000000);
+    for (const { sp } of Object.values(spots)) {
+      sp.material.blending = isLight ? THREE.NormalBlending : THREE.AdditiveBlending;
+      sp.material.needsUpdate = true;
+    }
+  }
+  setTheme(light);
+
   let active = new Set();
   let focused = null;
   let running = true;
@@ -174,7 +117,7 @@ export function createBody(container, { onZone } = {}) {
   function fitDistance() {
     const a = camera.aspect;
     const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    return Math.max(1.0 / t, 0.44 / (t * a)) * 1.04;
+    return Math.max(1.0 / t, 0.78 / (t * a)) * 1.04;
   }
 
   // dist может быть функцией: при возврате из зоны холст меняет размер прямо во время анимации,
@@ -224,6 +167,23 @@ export function createBody(container, { onZone } = {}) {
     if (zh && (!bodyHits[0] || zh.distance <= bodyHits[0].distance + 0.02)) onZone && onZone(zh.object.userData.zone);
   });
 
+  // WebGL рисует линии толщиной в один пиксель, поэтому сетку повторяем со сдвигом
+  function draw() {
+    renderer.autoClear = true;
+    renderer.render(scene, camera);
+    renderer.autoClear = false;
+    const { width: w, height: h } = renderer.domElement;
+    const [mesh] = body.children;
+    const hidden = [mesh, ...scene.children.filter(o => o !== body && o.visible)];
+    hidden.forEach(o => { o.visible = false; });
+    for (const [x, y] of [[.8, 0], [0, .8]]) {
+      camera.setViewOffset(w, h, x, y, w, h);
+      renderer.render(scene, camera);
+    }
+    camera.clearViewOffset();
+    hidden.forEach(o => { o.visible = true; });
+  }
+
   const clock = new THREE.Clock();
   function loop() {
     if (!running) return;
@@ -243,7 +203,7 @@ export function createBody(container, { onZone } = {}) {
       sp.material.opacity = focused && focused !== id ? 0.35 : 1;
     }
     controls.update();
-    renderer.render(scene, camera);
+    draw();
   }
   loop();
 
@@ -270,6 +230,7 @@ export function createBody(container, { onZone } = {}) {
       if (on && !running) { running = true; clock.getDelta(); loop(); }
       if (!on) running = false;
     },
+    setTheme,
     resize,
   };
 }

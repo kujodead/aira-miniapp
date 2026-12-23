@@ -1,6 +1,7 @@
 // Отрисовка документов: миниатюры для карточек и «бумажный» вид.
 import { catName, zoneName, member, groupOf } from './store.js';
 import { ru } from './search.js';
+import { t } from './i18n.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -48,14 +49,14 @@ export function card(d, { fav = false, isNew = false } = {}) {
       ${fav ? '<svg class="star fill" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>' : ''}</div>
     <h3>${esc(d.title)}</h3>
     <div class="clinic">${esc(d.clinic || catName(d.category))}</div>
-    <div class="date-row"><span>Дата</span><b>${d.date ? ru(d.date) : '—'}</b></div>
+    <div class="date-row"><span>${t('Дата')}</span><b>${d.date ? ru(d.date) : '—'}</b></div>
   </button>`;
 }
 
 /** Полный «бумажный» вид документа */
 export function paper(d) {
   const m = member(d.memberId);
-  const table = d.fields && d.fields.length ? `<table><tr><th>Показатель</th><th>Результат</th><th>Ед.</th><th>Реф. знач.</th></tr>
+  const table = d.fields && d.fields.length ? `<table><tr><th>${t('Показатель')}</th><th>${t('Результат')}</th><th>${t('Ед.')}</th><th>${t('Реф. знач.')}</th></tr>
     ${d.fields.map(f => `<tr><td>${esc(f.name)}</td><td class="v">${esc(f.value)}</td><td>${esc(f.unit)}</td><td>${esc(f.ref)}</td></tr>`).join('')}</table>` : '';
   const visual = d.kind === 'ecg'
     ? `<div class="ecg-strip"><svg viewBox="0 0 200 60" preserveAspectRatio="none"><path d="${ecgPath(200, 60, 7)}"/></svg></div>`
@@ -63,18 +64,18 @@ export function paper(d) {
   return `<div class="paper">
     <div class="ph"><b>${esc(d.clinic || '')}</b><span>${d.date ? ru(d.date) : ''}</span></div>
     <h4>${esc(d.title)}</h4>
-    <div class="pl">${esc(d.text || `Пациент: ${m ? m.name : ''}`)}</div>
+    <div class="pl">${esc(d.text || `${t('Пациент')}: ${m ? m.name : ''}`)}</div>
     ${visual}${table}
-    ${d.conclusion ? `<div class="concl"><b>Заключение (текст документа):</b><br>${esc(d.conclusion)}</div>` : ''}
+    ${d.conclusion ? `<div class="concl"><b>${t('Заключение (текст документа):')}</b><br>${esc(d.conclusion)}</div>` : ''}
   </div>`;
 }
 
 export function metaGrid(d) {
   const m = member(d.memberId);
   return `<div class="dv-meta">
-    <div><small>Дата</small><b>${d.date ? ru(d.date) : 'не указана'}</b></div>
-    <div><small>Клиника</small><b>${esc(d.clinic || '—')}</b></div>
+    <div><small>${t('Дата')}</small><b>${d.date ? ru(d.date) : t('не указана')}</b></div>
+    <div><small>${t('Клиника')}</small><b>${esc(d.clinic || '—')}</b></div>
     <div><small>${esc(groupOf(d.category).name)}</small><b>${esc(catName(d.category))}</b></div>
-    <div><small>${d.zone ? 'Зона' : 'Профиль'}</small><b>${esc(d.zone ? zoneName(d.zone) : (m ? m.name.split(' ')[0] : ''))}</b></div>
+    <div><small>${d.zone ? t('Зона') : t('Профиль')}</small><b>${esc(d.zone ? zoneName(d.zone) : (m ? m.name.split(' ')[0] : ''))}</b></div>
   </div>`;
 }

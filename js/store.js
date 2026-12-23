@@ -1,6 +1,8 @@
 // Состояние приложения. Всё хранится только на устройстве пользователя:
 // метаданные — в localStorage, сами файлы — в IndexedDB.
 
+import { t } from './i18n.js';
+
 const KEY = 'aira.state.v2'; // v2: демо-профиль «Студент Студентович»
 try { localStorage.removeItem('aira.state.v1'); } catch (e) { /* ignore */ }
 
@@ -41,6 +43,12 @@ export const ZONES = [
   { id: 'knee', name: 'Колено' },
 ];
 
+// названия показываются на выбранном языке; ru — исходное, нужно поиску
+for (const x of [...CATEGORIES, ...GROUPS, ...ZONES]) {
+  x.ru = x.name;
+  Object.defineProperty(x, 'name', { get: () => t(x.ru) });
+}
+
 export const PLANS = {
   free: { id: 'free', name: 'Free', price: 0, files: 20, family: 0, ai: 3,
     perks: ['Загрузка фото, PDF и скриншотов', 'До 20 файлов за всё время', 'До 3 AI-запросов в месяц'] },
@@ -50,7 +58,7 @@ export const PLANS = {
     perks: ['Всё из Pro', 'Без ограничений на файлы и AI-запросы', 'До 2 членов семьи'] },
 };
 
-export const catName = id => (CATEGORIES.find(c => c.id === id) || { name: 'Другое' }).name;
+export const catName = id => (CATEGORIES.find(c => c.id === id) || CATEGORIES[CATEGORIES.length - 1]).name;
 export const zoneName = id => (ZONES.find(z => z.id === id) || { name: '' }).name;
 
 function seed() {
@@ -119,10 +127,10 @@ function db() {
 }
 function tx(mode, fn) {
   return db().then(d => new Promise((res, rej) => {
-    const t = d.transaction('files', mode);
-    const req = fn(t.objectStore('files'));
-    t.oncomplete = () => res(req && req.result);
-    t.onerror = () => rej(t.error);
+    const tr = d.transaction('files', mode);
+    const req = fn(tr.objectStore('files'));
+    tr.oncomplete = () => res(req && req.result);
+    tr.onerror = () => rej(tr.error);
   }));
 }
 export const idbPut = (id, blob) => tx('readwrite', s => s.put(blob, id));

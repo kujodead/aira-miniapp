@@ -4,6 +4,9 @@ import { analyze, guessMeta, detectMember, ru, iso, pad } from './search.js';
 import { card, paper, metaGrid, esc } from './docviews.js';
 import { isInstalled, isIOS, canPrompt, install, onInstallChange, keepStorage, startOffline } from './pwa.js';
 import { makeBackup, restoreBackup } from './backup.js';
+import { t, lang, setLang, collectStatic } from './i18n.js';
+
+collectStatic(document.getElementById('app'));
 
 /* ---------- тактильный отклик (Android) ---------- */
 const buzz = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
@@ -12,18 +15,18 @@ const hapticOk = () => buzz([12, 40, 12]);
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
-const plural = (n, a, b, c) => { const m10 = n % 10, m100 = n % 100; return m10 === 1 && m100 !== 11 ? a : m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20) ? b : c; };
+const plural = (n, a, b, c) => { if (lang() === 'en') return t(n === 1 ? a : c); const m10 = n % 10, m100 = n % 100; return m10 === 1 && m100 !== 11 ? a : m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20) ? b : c; };
 const nowLocal = () => { const d = new Date(); return `${iso(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const hhmm = s => s ? s.slice(11, 16) : '';
 const firstName = m => m ? m.name.split(' ')[0] : '';
-const nameGen = m => { const f = firstName(m); return /а$/.test(f) ? f.slice(0, -1) + 'ы' : /я$/.test(f) ? f.slice(0, -1) + 'и' : f + 'а'; };
+const nameGen = m => { const f = firstName(m); if (lang() === 'en') return f + '’s'; return /а$/.test(f) ? f.slice(0, -1) + 'ы' : /я$/.test(f) ? f.slice(0, -1) + 'и' : f + 'а'; };
 
 function toast(msg, ms = 2400, onClick = null) {
-  const t = $('#toast');
-  t.onclick = onClick;
-  t.textContent = msg; t.hidden = false;
+  const el = $('#toast');
+  el.onclick = onClick;
+  el.textContent = msg; el.hidden = false;
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => (t.hidden = true), ms);
+  toast._t = setTimeout(() => (el.hidden = true), ms);
 }
 
 /* ---------- показ / скрытие с анимацией ---------- */
@@ -70,17 +73,17 @@ async function hydrate(root = document) {
 
 /* ---------- табы ---------- */
 let tab = 'profile';
-function setTab(t) {
-  if (t === tab) return;
+function setTab(next) {
+  if (next === tab) return;
   if (zoneOpen) closeZone(true);
-  tab = t;
+  tab = next;
   $$('.screen').forEach(s => {
-    s.hidden = s.dataset.tab !== t;
+    s.hidden = s.dataset.tab !== next;
     s.classList.remove('tab-in');
     if (!s.hidden) { void s.offsetWidth; s.classList.add('tab-in'); }
   });
-  $$('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
-  body3d && body3d.setActive(t === 'profile');
+  $$('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === next));
+  body3d && body3d.setActive(next === 'profile');
   haptic();
   render();
 }
@@ -121,12 +124,12 @@ function renderProfile() {
   const m = member();
   $('#p-name').textContent = m ? m.name : '—';
   fitName();
-  $('#p-meta').textContent = m ? [m.age && `${m.age} ${plural(m.age, 'год', 'года', 'лет')}`, m.weight && `${m.weight}кг`, m.height && `${m.height} см`].filter(Boolean).join(' • ') : '';
+  $('#p-meta').textContent = m ? [m.age && `${m.age} ${plural(m.age, t('год'), t('года'), t('лет'))}`, m.weight && `${m.weight}${lang() === 'en' ? ' ' : ''}${t('кг')}`, m.height && `${m.height} ${t('см')}`].filter(Boolean).join(' • ') : '';
   const stats = zoneStats(m.id);
   body3d && body3d.setZones(Object.keys(stats));
   $('#zone-chips').innerHTML = Object.keys(stats).length
     ? ZONES.filter(z => stats[z.id]).map(z => `<button class="chip" data-zone="${z.id}"><span class="dot"></span>${z.name}<span class="count">${stats[z.id]}</span></button>`).join('')
-    : '<span class="chip">Загрузите документы — зоны появятся на теле</span>';
+    : `<span class="chip">${t('Загрузите документы — зоны появятся на теле')}</span>`;
   if (zoneOpen) renderZonePanel(zoneOpen);
 }
 
@@ -182,31 +185,31 @@ function renderZonePanel(id) {
   const notes = st.notes.filter(n => n.memberId === m.id && n.zone === id).sort((a, b) => b.date.localeCompare(a.date));
   const docs = st.docs.filter(d => d.memberId === m.id && d.zone === id).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   const today = iso(new Date());
-  const status = e => e.status === 'unscheduled' || !e.date ? 'не запланировано' : ru(e.date);
+  const status = e => e.status === 'unscheduled' || !e.date ? t('не запланировано') : ru(e.date);
   const cls = e => e.status === 'unscheduled' || !e.date ? '' : (e.status === 'planned' || e.date > today) ? 'planned' : 'done';
   $('#zone-panel').innerHTML = `
     ${events.length ? `<div class="timeline">${events.map(e => `<div class="tl-item ${cls(e)}"><div class="tl-title">${esc(e.title)}</div><div class="tl-date">${status(e)}</div></div>`).join('')}</div>` : ''}
     ${docs.length ? `<div class="file-row">${docs.map(d => `<button class="file-pill" data-doc="${d.id}">
         <span class="ficon" data-ext="${d.upload && d.mime && d.mime.startsWith('image/') ? 'IMG' : 'PDF'}"></span>
         <span><b>${esc(d.fileName || d.title)}</b><small>${d.date ? ru(d.date) : ''} • ${esc(d.clinic || catName(d.category))}</small></span></button>`).join('')}</div>` : ''}
-    ${notes.length ? `<div class="section-label">Самочувствие</div><div class="timeline">${notes.map(n => `<div class="tl-item note"><div class="tl-title">${esc(n.text)}</div><div class="tl-date">${ru(n.date)} ${hhmm(n.date)}</div></div>`).join('')}</div>` : ''}
-    ${!events.length && !docs.length && !notes.length ? '<div class="empty">Здесь пока пусто</div>' : ''}
-    <div class="dv-actions"><button class="btn" data-action="note-zone">Записать самочувствие</button></div>`;
+    ${notes.length ? `<div class="section-label">${t('Самочувствие')}</div><div class="timeline">${notes.map(n => `<div class="tl-item note"><div class="tl-title">${esc(n.text)}</div><div class="tl-date">${ru(n.date)} ${hhmm(n.date)}</div></div>`).join('')}</div>` : ''}
+    ${!events.length && !docs.length && !notes.length ? `<div class="empty">${t('Здесь пока пусто')}</div>` : ''}
+    <div class="dv-actions"><button class="btn" data-action="note-zone">${t('Записать самочувствие')}</button></div>`;
 }
 $('#zone-panel').addEventListener('click', e => {
   const d = e.target.closest('[data-doc]'); if (d) return openDoc(d.dataset.doc);
-  if (e.target.closest('[data-action="note-zone"]')) openChat(`Зафиксируй: ${zoneName(zoneOpen).toLowerCase()} — `);
+  if (e.target.closest('[data-action="note-zone"]')) openChat(`${t('Зафиксируй:')} ${zoneName(zoneOpen).toLowerCase()} — `);
 });
 
 async function initBody() {
   try {
     const { createBody } = await import('./body3d.js');
-    body3d = createBody($('#body-stage'), { onZone: openZone });
+    body3d = createBody($('#body-stage'), { onZone: openZone, light: theme() === 'light' });
     $('#body-loading').remove();
     renderProfile();
   } catch (e) {
     console.error(e);
-    $('#body-loading').textContent = '3D недоступно — выберите зону ниже';
+    $('#body-loading').textContent = t('3D недоступно — выберите зону ниже');
   }
 }
 
@@ -224,23 +227,23 @@ function renderSummary() {
   const valid = ['all', 'fav', ...present.map(g => g.id)];
   if (!valid.includes(groupFilter)) groupFilter = 'all';
 
-  const tabs = [{ id: 'all', name: 'Все', n: docs.length }, { id: 'fav', name: '★ Избранное', n: favs.length },
+  const tabs = [{ id: 'all', name: t('Все'), n: docs.length }, { id: 'fav', name: t('★ Избранное'), n: favs.length },
     ...present.map(g => ({ id: g.id, name: g.name, n: inGroup(g).length }))];
-  $('#cat-tabs').innerHTML = tabs.map(t =>
-    `<button data-group="${t.id}" class="${t.id === groupFilter ? 'active' : ''}">${t.name}<span class="n">${t.n}</span></button>`).join('');
+  $('#cat-tabs').innerHTML = tabs.map(x =>
+    `<button data-group="${x.id}" class="${x.id === groupFilter ? 'active' : ''}">${x.name}<span class="n">${x.n}</span></button>`).join('');
 
   const cards = list => `<div class="doc-grid">${list.map(d => card(d, { fav: isFav(d.id), isNew: d.uploadedAt && d.uploadedAt > recent })).join('')}</div>`;
   const empty = text => `<div class="empty"><span class="orb orb-sm"></span><br>${text}</div>`;
   let html;
-  if (!docs.length) html = empty('Документов пока нет.<br>Нажмите «+», чтобы добавить фото или PDF.');
+  if (!docs.length) html = empty(t('Документов пока нет.<br>Нажмите «+», чтобы добавить фото или PDF.'));
   else if (groupFilter === 'all') {
     html = present.map(g => {
       const list = inGroup(g);
       return `<section class="group"><div class="group-head"><h2>${g.name}</h2><span class="n">${list.length}</span>
-        <button data-group="${g.id}">Все ›</button></div>${cards(list)}</section>`;
+        <button data-group="${g.id}">${t('Все ›')}</button></div>${cards(list)}</section>`;
     }).join('');
   } else if (groupFilter === 'fav') {
-    html = favs.length ? cards(favs) : empty('Отмечайте важные документы звёздочкой —<br>они будут здесь под рукой на приёме у врача.');
+    html = favs.length ? cards(favs) : empty(t('Отмечайте важные документы звёздочкой —<br>они будут здесь под рукой на приёме у врача.'));
   } else {
     html = cards(inGroup(GROUPS.find(g => g.id === groupFilter)));
   }
@@ -265,17 +268,17 @@ const ICON = {
   note: '<svg viewBox="0 0 24 24"><path d="M5 4h10l4 4v12H5z"/><path d="M8 12h8M8 16h5"/></svg>',
 };
 function openAdd() {
-  openSheet(`<h3>Добавить</h3><div class="list">
-    <button class="list-item" data-add="file"><span class="avatar ic">${ICON.file}</span><span class="li-main">Загрузить документ<small>Фото, скан или PDF с телефона</small></span></button>
-    <button class="list-item" data-add="camera"><span class="avatar ic">${ICON.camera}</span><span class="li-main">Сфотографировать<small>Снять бумажный документ камерой</small></span></button>
-    <button class="list-item" data-add="note"><span class="avatar ic">${ICON.note}</span><span class="li-main">Записать самочувствие<small>«Болела голова вечером»</small></span></button>
+  openSheet(`<h3>${t('Добавить')}</h3><div class="list">
+    <button class="list-item" data-add="file"><span class="avatar ic">${ICON.file}</span><span class="li-main">${t('Загрузить документ')}<small>${t('Фото, скан или PDF с телефона')}</small></span></button>
+    <button class="list-item" data-add="camera"><span class="avatar ic">${ICON.camera}</span><span class="li-main">${t('Сфотографировать')}<small>${t('Снять бумажный документ камерой')}</small></span></button>
+    <button class="list-item" data-add="note"><span class="avatar ic">${ICON.note}</span><span class="li-main">${t('Записать самочувствие')}<small>${t('«Болела голова вечером»')}</small></span></button>
   </div>`, e => {
     const b = e.target.closest('[data-add]'); if (!b) return;
     const a = b.dataset.add;
     goBack();
     if (a === 'file') pickFile(false);
     if (a === 'camera') pickFile(true);
-    if (a === 'note') openChat('Зафиксируй: ');
+    if (a === 'note') openChat(t('Зафиксируй: '));
   });
 }
 
@@ -299,16 +302,16 @@ function openDoc(id) {
     <div class="dv-body">
       ${metaGrid(d)}
       <div class="dv-actions">
-        <button class="btn ${isFav(id) ? 'on' : ''}" data-act="fav"><svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>${isFav(id) ? 'В избранном' : 'В избранное'}</button>
-        <button class="btn" data-act="edit">Исправить</button>
+        <button class="btn ${isFav(id) ? 'on' : ''}" data-act="fav"><svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>${isFav(id) ? t('В избранном') : t('В избранное')}</button>
+        <button class="btn" data-act="edit">${t('Исправить')}</button>
       </div>
-      ${d.upload ? `<div class="upload-preview" id="up-prev"><div class="pdf-box">Загружаю файл…</div></div>` : paper(d)}
-      ${evs.length ? `<div class="section-label">Связано с событиями</div><div class="list">${evs.map(e => `<div class="list-item"><div class="li-main">${esc(e.title)}<small>${e.date ? ru(e.date) : 'не запланировано'}</small></div></div>`).join('')}</div>` : ''}
+      ${d.upload ? `<div class="upload-preview" id="up-prev"><div class="pdf-box">${t('Загружаю файл…')}</div></div>` : paper(d)}
+      ${evs.length ? `<div class="section-label">${t('Связано с событиями')}</div><div class="list">${evs.map(e => `<div class="list-item"><div class="li-main">${esc(e.title)}<small>${e.date ? ru(e.date) : t('не запланировано')}</small></div></div>`).join('')}</div>` : ''}
       <div class="dv-actions">
-        <button class="btn" data-act="share">Поделиться</button>
-        ${d.upload ? '<button class="btn danger" data-act="del">Удалить</button>' : ''}
+        <button class="btn" data-act="share">${t('Поделиться')}</button>
+        ${d.upload ? `<button class="btn danger" data-act="del">${t('Удалить')}</button>` : ''}
       </div>
-      <p class="disclaimer">Aira хранит и находит документы, но не толкует результаты и не даёт медицинских рекомендаций. Обсудите документ с вашим врачом.</p>
+      <p class="disclaimer">${t('Aira хранит и находит документы, но не толкует результаты и не даёт медицинских рекомендаций. Обсудите документ с вашим врачом.')}</p>
     </div>`;
   show(v);
   v.scrollTop = 0;
@@ -316,17 +319,17 @@ function openDoc(id) {
     const a = e.target.closest('[data-act]'); if (!a) return;
     const act = a.dataset.act;
     if (act === 'back') goBack();
-    if (act === 'fav') { const on = toggleFav(id); haptic(); toast(on ? 'Добавлено в избранное' : 'Убрано из избранного'); openDoc(id); render(); }
+    if (act === 'fav') { const on = toggleFav(id); haptic(); toast(on ? t('Добавлено в избранное') : t('Убрано из избранного')); openDoc(id); render(); }
     if (act === 'edit') openEditDoc(id);
     if (act === 'share') shareText(docShareText(d));
     if (act === 'del') {
-      const ok = await confirmBox('Удалить документ? Файл будет удалён с этого устройства.');
+      const ok = await confirmBox(t('Удалить документ? Файл будет удалён с этого устройства.'));
       if (!ok) return;
       const st = S();
       st.docs = st.docs.filter(x => x.id !== id);
       st.favorites = st.favorites.filter(x => x !== id);
       save(); idbDel(id).catch(() => {});
-      goBack(); render(); toast('Документ удалён');
+      goBack(); render(); toast(t('Документ удалён'));
     }
   };
   if (!wasOpen) pushBack(closeDoc);
@@ -337,7 +340,7 @@ function closeDoc() { leave($('#doc-view')); }
 async function renderUploadPreview(d) {
   const box = $('#up-prev'); if (!box) return;
   const url = await fileUrl(d.id);
-  if (!url) { box.innerHTML = '<div class="pdf-box">Файл не найден на этом устройстве</div>'; return; }
+  if (!url) { box.innerHTML = `<div class="pdf-box">${t('Файл не найден на этом устройстве')}</div>`; return; }
   if (d.mime && d.mime.startsWith('image/')) { box.innerHTML = `<img src="${url}" alt="">`; return; }
   try {
     const pdfjs = await loadPdfJs();
@@ -352,7 +355,7 @@ async function renderUploadPreview(d) {
     await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
     box.innerHTML = '';
     box.appendChild(c);
-    if (pdf.numPages > 1) box.insertAdjacentHTML('beforeend', `<p class="disclaimer">Страница 1 из ${pdf.numPages}</p>`);
+    if (pdf.numPages > 1) box.insertAdjacentHTML('beforeend', `<p class="disclaimer">${t('Страница 1 из')} ${pdf.numPages}</p>`);
   } catch (e) {
     box.innerHTML = `<div class="pdf-box">PDF · ${esc(d.fileName || '')}</div>`;
   }
@@ -360,13 +363,13 @@ async function renderUploadPreview(d) {
 
 function docShareText(d) {
   const m = member(d.memberId);
-  return `${d.title}\n${m ? m.name + '\n' : ''}Дата: ${d.date ? ru(d.date) : '—'}\nКлиника: ${d.clinic || '—'}`
-    + (d.fields ? '\n\n' + d.fields.map(f => `${f.name}: ${f.value} ${f.unit} (реф. ${f.ref})`).join('\n') : '')
-    + (d.conclusion ? `\n\n${d.conclusion}` : '') + '\n\n— из Aira';
+  return `${d.title}\n${m ? m.name + '\n' : ''}${t('Дата')}: ${d.date ? ru(d.date) : '—'}\n${t('Клиника')}: ${d.clinic || '—'}`
+    + (d.fields ? '\n\n' + d.fields.map(f => `${f.name}: ${f.value} ${f.unit} (${t('реф.')} ${f.ref})`).join('\n') : '')
+    + (d.conclusion ? `\n\n${d.conclusion}` : '') + '\n\n' + t('— из Aira');
 }
 
 /* ---------- ЧАТ ---------- */
-const SUGGESTS = ['Найди анализы крови в середине 2025', 'Болела спина весь день, зафиксируй', 'Собери все доки по мигрени Димы'];
+const suggests = () => [t('Найди анализы крови в середине 2025'), t('Болела спина весь день, зафиксируй'), t('Собери все доки по мигрени Димы')];
 const bulb = '<svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></svg>';
 
 function openChat(prefill) {
@@ -386,7 +389,7 @@ function renderChat() {
   const st = S();
   const has = st.chat.length > 0;
   $('#chat').classList.toggle('compact', has);
-  $('#suggests').innerHTML = has ? '' : SUGGESTS.map(s => `<button class="suggest" data-q="${esc(s)}">${bulb}${esc(s)}</button>`).join('');
+  $('#suggests').innerHTML = has ? '' : suggests().map(s => `<button class="suggest" data-q="${esc(s)}">${bulb}${esc(s)}</button>`).join('');
   $('#messages').innerHTML = st.chat.map(msgHtml).join('');
   hydrate($('#messages'));
   scrollChat();
@@ -422,7 +425,7 @@ function typing() {
   $('#chat').classList.add('compact');
   $('#messages').insertAdjacentHTML('beforeend', '<div class="msg bot" id="typing"><span class="orb orb-xs thinking"></span><div class="bubble typing"><i></i><i></i><i></i></div></div>');
   scrollChat();
-  return () => { const t = $('#typing'); t && t.remove(); };
+  return () => { const el = $('#typing'); el && el.remove(); };
 }
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -441,38 +444,38 @@ function reply(text) {
   const cur = member();
 
   if (a.intent === 'advice') return { from: 'bot', html:
-    'Я не даю медицинских советов и не толкую результаты — это может сделать только врач.\n\nНо я могу быстро найти нужные документы, чтобы показать их на приёме.',
-    chips: [{ l: 'Найти анализы крови', a: 'q:Найди анализы крови' }, { l: 'Что ты умеешь?', a: 'q:Что ты умеешь?' }] };
+    t('Я не даю медицинских советов и не толкую результаты — это может сделать только врач.\n\nНо я могу быстро найти нужные документы, чтобы показать их на приёме.'),
+    chips: [{ l: t('Найти анализы крови'), a: t('q:Найди анализы крови') }, { l: t('Что ты умеешь?'), a: t('q:Что ты умеешь?') }] };
 
   if (a.intent === 'hello' || a.intent === 'help') return { from: 'bot', html:
-    `Привет${cur ? ', ' + esc(firstName(cur)) : ''}! Я Aira — храню твою медицинскую историю.\n\n• <b>Пришли фото или PDF</b> — я сохраню документ и разложу по полочкам\n• <b>Спроси</b>: «найди ЭКГ за прошлый год», «рецепты Димы»\n• <b>Запиши самочувствие</b>: «болела голова вечером, зафиксируй»\n\nЯ не ставлю диагнозы и не даю советов — только нахожу и показываю твои документы.`,
-    chips: [{ l: 'Загрузить документ', a: 'upload', primary: true }, { l: 'Мигрень Димы', a: 'q:Собери все доки по мигрени Димы' }] };
+    t('Привет{0}! Я Aira — храню твою медицинскую историю.\n\n• <b>Пришли фото или PDF</b> — я сохраню документ и разложу по полочкам\n• <b>Спроси</b>: «найди ЭКГ за прошлый год», «рецепты Димы»\n• <b>Запиши самочувствие</b>: «болела голова вечером, зафиксируй»\n\nЯ не ставлю диагнозы и не даю советов — только нахожу и показываю твои документы.', cur ? ', ' + esc(firstName(cur)) : ''),
+    chips: [{ l: t('Загрузить документ'), a: 'upload', primary: true }, { l: t('Мигрень Димы'), a: t('q:Собери все доки по мигрени Димы') }] };
 
   if (a.intent === 'note') {
     const m = member(a.memberId) || cur;
     const n = { id: uid('n'), memberId: m.id, date: nowLocal(), zone: a.zone, text: a.text };
     st.notes.push(n); save(); hapticOk();
     return { from: 'bot', html:
-      `Записал в дневник самочувствия:\n«${esc(n.text)}»\n\nПрофиль: ${esc(m.name)}${n.zone ? `\nЗона: ${esc(zoneName(n.zone))}` : ''}\nВремя: ${ru(n.date)} ${hhmm(n.date)}`,
-      chips: [...(n.zone ? [{ l: `Открыть «${zoneName(n.zone)}»`, a: `zone:${n.zone}:${m.id}` }] : []), { l: 'Отменить', a: `undo-note:${n.id}` }] };
+      `${t('Записал в дневник самочувствия:')}\n«${esc(n.text)}»\n\n${t('Профиль')}: ${esc(m.name)}${n.zone ? `\n${t('Зона')}: ${esc(zoneName(n.zone))}` : ''}\n${t('Время')}: ${ru(n.date)} ${hhmm(n.date)}`,
+      chips: [...(n.zone ? [{ l: t('Открыть «{0}»', zoneName(n.zone)), a: `zone:${n.zone}:${m.id}` }] : []), { l: t('Отменить'), a: `undo-note:${n.id}` }] };
   }
 
   // поиск
   const m = member(a.memberId) || cur;
-  const forWho = m.id !== cur.id ? ` у ${esc(nameGen(m))}` : '';
-  const when = a.time ? ` ${esc(a.time.label.startsWith('за') || a.time.label.startsWith('в ') ? a.time.label : 'за ' + a.time.label)}` : '';
+  const forWho = m.id !== cur.id ? t(' у {0}', esc(lang() === 'en' ? firstName(m) : nameGen(m))) : '';
+  const when = a.time ? lang() === 'en' ? ` (${esc(a.time.label)})` : ` ${esc(/^(за|в) /.test(a.time.label) ? a.time.label : 'за ' + a.time.label)}` : '';
   const docs = a.docs.slice(0, 12);
   if (!docs.length && !a.notes.length) {
-    return { from: 'bot', html: `Ничего не нашёл${forWho}${when}.\n\nПопробуй по-другому: «анализ крови», «ЭКГ», «рецепты», «справки», или укажи период — «в 2025», «прошлым летом».`,
-      chips: [{ l: 'Показать все документы', a: 'tab:summary' }, { l: 'Загрузить документ', a: 'upload' }] };
+    return { from: 'bot', html: t('Ничего не нашёл{0}{1}.\n\nПопробуй по-другому: «анализ крови», «ЭКГ», «рецепты», «справки», или укажи период — «в 2025», «прошлым летом».', forWho, when),
+      chips: [{ l: t('Показать все документы'), a: 'tab:summary' }, { l: t('Загрузить документ'), a: 'upload' }] };
   }
   let html = docs.length
-    ? `Нашёл ${docs.length} ${plural(docs.length, 'документ', 'документа', 'документов')}${forWho}${when}:\n` + docs.slice(0, 6).map(d => `• <b>${esc(d.title)}</b> — ${esc(d.clinic || '')}, ${ru(d.date)}`).join('\n') + (docs.length > 6 ? `\n…и ещё ${docs.length - 6}` : '')
-    : `Документов${forWho}${when} не нашёл.`;
-  if (a.notes.length) html += `\n\nЗаписи о самочувствии:\n` + a.notes.slice(0, 5).map(n => `• ${ru(n.date)} — ${esc(n.text)}`).join('\n');
+    ? t('Нашёл {0} {1}{2}{3}:', docs.length, plural(docs.length, t('документ'), t('документа'), t('документов')), forWho, when) + '\n' + docs.slice(0, 6).map(d => `• <b>${esc(d.title)}</b> — ${esc(d.clinic || '')}, ${ru(d.date)}`).join('\n') + (docs.length > 6 ? '\n' + t('…и ещё {0}', docs.length - 6) : '')
+    : t('Документов{0}{1} не нашёл.', forWho, when);
+  if (a.notes.length) html += '\n\n' + t('Записи о самочувствии:') + '\n' + a.notes.slice(0, 5).map(n => `• ${ru(n.date)} — ${esc(n.text)}`).join('\n');
   const chips = [];
-  if (m.id !== cur.id) chips.push({ l: `Перейти в профиль ${nameGen(m)}`, a: `member:${m.id}` });
-  if (a.zones[0]) chips.push({ l: `Открыть «${zoneName(a.zones[0])}»`, a: `zone:${a.zones[0]}:${m.id}` });
+  if (m.id !== cur.id) chips.push({ l: t('Перейти в профиль {0}', nameGen(m)), a: `member:${m.id}` });
+  if (a.zones[0]) chips.push({ l: t('Открыть «{0}»', zoneName(a.zones[0])), a: `zone:${a.zones[0]}:${m.id}` });
   return { from: 'bot', html, docIds: docs.map(d => d.id), chips };
 }
 
@@ -506,7 +509,7 @@ function chipAction(a) {
   if (kind === 'edit') return openEditDoc(x);
   if (kind === 'plans') return openPlans();
   if (kind === 'tab') { while (backStack.length) goBack(); return setTab(x); }
-  if (kind === 'member') { st.currentMemberId = x; save(); render(); return toast(`Профиль: ${member().name}`); }
+  if (kind === 'member') { st.currentMemberId = x; save(); render(); return toast(`${t('Профиль:')} ${member().name}`); }
   if (kind === 'zone') {
     if (y && y !== st.currentMemberId) { st.currentMemberId = y; save(); }
     while (backStack.length) goBack();
@@ -515,14 +518,14 @@ function chipAction(a) {
   }
   if (kind === 'undo-note') {
     st.notes = st.notes.filter(n => n.id !== x); save();
-    return push({ from: 'bot', html: 'Запись удалена.' });
+    return push({ from: 'bot', html: t('Запись удалена.') });
   }
   if (kind === 'setcat') {
     const d = doc(x); if (!d) return;
     d.category = y;
-    if (d.title === 'Документ') d.title = catName(y);
+    if (d.title === '\u0414\u043e\u043a\u0443\u043c\u0435\u043d\u0442' || d.title === 'Document') d.title = catName(y);
     save();
-    return push({ from: 'bot', html: `Готово: <b>${esc(d.title)}</b> → «${esc(catName(y))}».`, docIds: [d.id] });
+    return push({ from: 'bot', html: `${t('Готово')}: <b>${esc(d.title)}</b> → «${esc(catName(y))}».`, docIds: [d.id] });
   }
 }
 
@@ -531,7 +534,7 @@ function pickFile(camera = false) {
   const p = plan();
   if (S().docs.length >= p.files) {
     openChat();
-    return push({ from: 'bot', html: `На тарифе <b>${p.name}</b> можно хранить до ${p.files} файлов — лимит исчерпан.`, chips: [{ l: 'Тарифы', a: 'plans', primary: true }] });
+    return push({ from: 'bot', html: t('На тарифе {0} можно хранить до {1} файлов — лимит исчерпан.', `<b>${p.name}</b>`, p.files), chips: [{ l: t('Тарифы'), a: 'plans', primary: true }] });
   }
   const inp = $(camera ? '#camera-input' : '#file-input');
   inp.value = '';
@@ -559,7 +562,7 @@ async function pdfText(file) {
     for (let i = 1; i <= Math.min(pdf.numPages, 3); i++) {
       const pg = await pdf.getPage(i);
       const tc = await pg.getTextContent();
-      out += tc.items.map(t => t.str).join(' ') + '\n';
+      out += tc.items.map(x => x.str).join(' ') + '\n';
     }
     return out;
   } catch (e) { console.warn('pdf text', e); return ''; }
@@ -568,12 +571,12 @@ async function pdfText(file) {
 async function handleFile(file) {
   const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
   const isImg = file.type.startsWith('image/');
-  if (!isPdf && !isImg) return toast('Поддерживаются фото и PDF');
-  if (file.size > 25 * 1024 * 1024) return toast('Файл больше 25 МБ');
+  if (!isPdf && !isImg) return toast(t('Поддерживаются фото и PDF'));
+  if (file.size > 25 * 1024 * 1024) return toast(t('Файл больше 25 МБ'));
   openChat();
   const st = S();
   const id = uid('u');
-  try { await idbPut(id, file); } catch (e) { console.warn(e); return toast('Не хватает места на телефоне, файл не сохранён'); }
+  try { await idbPut(id, file); } catch (e) { console.warn(e); return toast(t('Не хватает места на телефоне, файл не сохранён')); }
   keepStorage();
   push({ from: 'user', kind: 'file', fileId: id, name: file.name, size: file.size, mime: isPdf ? 'application/pdf' : file.type });
   const stop = typing();
@@ -588,12 +591,12 @@ async function handleFile(file) {
   };
   st.docs.push(d); save();
   stop(); hapticOk();
-  const lines = [`<b>${esc(d.title)}</b>`, `Дата: ${ru(d.date)}${meta.date ? '' : ' (дата загрузки)'}`, `Клиника: ${esc(d.clinic || 'не определена')}`, `Профиль: ${esc(who.name)}`];
+  const lines = [`<b>${esc(d.title)}</b>`, `${t('Дата')}: ${ru(d.date)}${meta.date ? '' : ` (${t('дата загрузки')})`}`, `${t('Клиника')}: ${esc(d.clinic || t('не определена'))}`, `${t('Профиль')}: ${esc(who.name)}`];
   if (meta.confident) {
-    push({ from: 'bot', html: `Принял твой документ!\nЗаписал:\n${lines.join('\n')}`, chips: [{ l: 'Открыть', a: `open:${id}`, primary: true }, { l: 'Исправить', a: `edit:${id}` }] });
+    push({ from: 'bot', html: `${t('Принял твой документ!')}\n${t('Записал:')}\n${lines.join('\n')}`, chips: [{ l: t('Открыть'), a: `open:${id}`, primary: true }, { l: t('Исправить'), a: `edit:${id}` }] });
   } else {
-    push({ from: 'bot', html: `Принял файл и сохранил.\n${isImg ? 'Текст с фото в прототипе не распознаётся — ' : 'Тип не удалось определить автоматически — '}подскажи, что это за документ:`,
-      chips: CATEGORIES.filter(c => c.id !== 'other').map(c => ({ l: c.name, a: `setcat:${id}:${c.id}` })).concat([{ l: 'Исправить вручную', a: `edit:${id}` }]) });
+    push({ from: 'bot', html: `${t('Принял файл и сохранил.')}\n${isImg ? t('Текст с фото в прототипе не распознаётся — подскажи, что это за документ:') : t('Тип не удалось определить автоматически — подскажи, что это за документ:')}`,
+      chips: CATEGORIES.filter(c => c.id !== 'other').map(c => ({ l: c.name, a: `setcat:${id}:${c.id}` })).concat([{ l: t('Исправить вручную'), a: `edit:${id}` }]) });
   }
 }
 
@@ -615,52 +618,78 @@ const confirmBox = async text => window.confirm(text);
 $$('[data-open-settings]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); haptic(); openSettings(); }));
 function openSettings() {
   const st = S(); const p = plan();
-  openSheet(`<h3>Настройки</h3>
+  openSheet(`<h3>${t('Настройки')}</h3>
     <div class="list">
-      <button class="list-item" data-s="family"><span class="avatar">${esc(firstName(member())[0] || '?')}</span><span class="li-main">Профили семьи<small>Сейчас: ${esc(member().name)} · всего ${st.members.length}</small></span>›</button>
-      <button class="list-item" data-s="plans"><span class="avatar" style="background:#2b1a1a">★</span><span class="li-main">Тариф ${p.name}<small>Файлов: ${st.docs.length} из ${p.files === Infinity ? '∞' : p.files}</small></span>›</button>
+      <button class="list-item" data-s="family"><span class="avatar">${esc(firstName(member())[0] || '?')}</span><span class="li-main">${t('Профили семьи')}<small>${t('Сейчас:')} ${esc(member().name)} · ${t('всего')} ${st.members.length}</small></span>›</button>
+      <button class="list-item" data-s="plans"><span class="avatar">★</span><span class="li-main">${t('Тариф {0}', p.name)}<small>${t('Файлов:')} ${st.docs.length} ${t('из')} ${p.files === Infinity ? '∞' : p.files}</small></span>›</button>
     </div>
     <div class="list">
-      ${isInstalled() ? '' : '<button class="list-item" data-s="install"><span class="li-main">Установить на телефон<small>Иконка на экране и работа без интернета</small></span>›</button>'}
-      <button class="list-item" data-s="backup"><span class="li-main">Резервная копия<small>Сохранить архив или восстановить на новом телефоне</small></span>›</button>
+      ${isInstalled() ? '' : `<button class="list-item" data-s="install"><span class="li-main">${t('Установить на телефон')}<small>${t('Иконка на экране и работа без интернета')}</small></span>›</button>`}
+      <button class="list-item" data-s="backup"><span class="li-main">${t('Резервная копия')}<small>${t('Сохранить архив или восстановить на новом телефоне')}</small></span>›</button>
     </div>
+    <div class="list"><div class="list-item"><span class="li-main">${t('Язык')}</span>
+      <span class="seg" role="group">${[['ru', '\u0420\u0443\u0441\u0441\u043a\u0438\u0439'], ['en', 'English']].map(([id, n]) => `<button data-lang="${id}" aria-pressed="${lang() === id}">${n}</button>`).join('')}</span></div>
+      <div class="list-item"><span class="li-main">${t('Тема')}</span>
+      <span class="seg" role="group">${[['dark', t('Тёмная')], ['light', t('Светлая')]].map(([id, n]) => `<button data-theme-set="${id}" aria-pressed="${theme() === id}">${n}</button>`).join('')}</span></div></div>
     <div class="list">
-      <button class="list-item" data-s="privacy"><span class="li-main">Данные и приватность<small>Где хранятся документы</small></span>›</button>
-      <button class="list-item" data-s="reset"><span class="li-main" style="color:#ff6b6b">Сбросить демо-данные<small>Вернуть демо-профиль к исходному виду</small></span></button>
+      <button class="list-item" data-s="privacy"><span class="li-main">${t('Данные и приватность')}<small>${t('Где хранятся документы')}</small></span>›</button>
+      <button class="list-item" data-s="reset"><span class="li-main" style="color:var(--danger)">${t('Сбросить демо-данные')}<small>${t('Вернуть демо-профиль к исходному виду')}</small></span></button>
     </div>`, async e => {
+    const l = e.target.closest('[data-lang]');
+    if (l) { if (l.dataset.lang !== lang()) switchLang(l.dataset.lang); return; }
+    const th = e.target.closest('[data-theme-set]');
+    if (th) { if (th.dataset.themeSet !== theme()) switchTheme(th.dataset.themeSet); return; }
     const b = e.target.closest('[data-s]'); if (!b) return;
     const s = b.dataset.s;
     if (s === 'family') openFamily();
     if (s === 'plans') openPlans();
     if (s === 'install') openInstall();
     if (s === 'backup') openBackup();
-    if (s === 'privacy') openSheet(`<h3>Данные и приватность</h3>
-      <div class="list"><div class="list-item"><div class="li-main">Это прототип. Все документы и записи хранятся <b>только на этом устройстве</b> в памяти приложения. Никуда не отправляются.</div></div>
-      <div class="list-item"><div class="li-main">Если удалить приложение или очистить данные браузера, архив пропадёт. Сохраняйте резервную копию: Настройки → «Резервная копия».</div></div>
-      <div class="list-item"><div class="li-main">Aira не ставит диагнозы, не толкует анализы и не даёт медицинских рекомендаций. Она только хранит, находит и показывает ваши документы.</div></div>
-      <div class="list-item"><div class="li-main">Демо-профиль «Студент Студентович» вымышлен.</div></div></div>`);
+    if (s === 'privacy') openSheet(`<h3>${t('Данные и приватность')}</h3>
+      <div class="list"><div class="list-item"><div class="li-main">${t('Это прототип. Все документы и записи хранятся')} <b>${t('только на этом устройстве')}</b> ${t('в памяти приложения. Никуда не отправляются.')}</div></div>
+      <div class="list-item"><div class="li-main">${t('Если удалить приложение или очистить данные браузера, архив пропадёт. Сохраняйте резервную копию: Настройки → «Резервная копия».')}</div></div>
+      <div class="list-item"><div class="li-main">${t('Aira не ставит диагнозы, не толкует анализы и не даёт медицинских рекомендаций. Она только хранит, находит и показывает ваши документы.')}</div></div>
+      <div class="list-item"><div class="li-main">${t('Демо-профиль «Студент Студентович» вымышлен.')}</div></div></div>`);
     if (s === 'reset') {
-      if (!(await confirmBox('Сбросить все изменения и загруженные файлы?'))) return;
-      await resetAll(); while (backStack.length) goBack(); render(); toast('Демо-данные восстановлены');
+      if (!(await confirmBox(t('Сбросить все изменения и загруженные файлы?')))) return;
+      await resetAll(); while (backStack.length) goBack(); render(); toast(t('Демо-данные восстановлены'));
     }
   });
 }
 
+const theme = () => document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+function switchTheme(id) {
+  haptic();
+  if (id === 'light') document.documentElement.dataset.theme = 'light'; else delete document.documentElement.dataset.theme;
+  $('meta[name="theme-color"]').content = id === 'light' ? '#f3f3f5' : '#000000';
+  try { localStorage.setItem('aira.theme', id); } catch (e) { /* ignore */ }
+  body3d && body3d.setTheme(id === 'light');
+  openSettings();
+}
+
+function switchLang(l) {
+  haptic(); setLang(l);
+  render(); renderInstallCard();
+  if (zoneOpen) $('#zone-title').textContent = zoneName(zoneOpen);
+  if (isOpen($('#chat'))) renderChat();
+  openSettings();
+}
+
 // установка на телефон
 async function openInstall() {
-  if (canPrompt()) { if (await install()) toast('Aira появится на экране телефона'); return; }
+  if (canPrompt()) { if (await install()) toast(t('Aira появится на экране телефона')); return; }
   const steps = isIOS()
-    ? ['Откройте эту страницу в <b>Safari</b>', 'Нажмите кнопку <b>«Поделиться»</b> (квадрат со стрелкой)', 'Выберите <b>«На экран „Домой“»</b> и нажмите «Добавить»']
-    : ['Откройте эту страницу в <b>Chrome</b>', 'Нажмите меню <b>⋮</b> справа вверху', 'Выберите <b>«Установить приложение»</b> или «Добавить на главный экран»'];
-  openSheet(`<h3>Установить Aira</h3><ol class="steps">${steps.map(x => `<li>${x}</li>`).join('')}</ol>
-    ${isIOS() ? '<p class="disclaimer">На iPhone архив в Safari и в установленном приложении раздельный. Сначала установите Aira, потом добавляйте документы. Уже добавленные можно перенести резервной копией.</p>' : ''}`);
+    ? [t('Откройте эту страницу в <b>Safari</b>'), t('Нажмите кнопку <b>«Поделиться»</b> (квадрат со стрелкой)'), t('Выберите <b>«На экран „Домой“»</b> и нажмите «Добавить»')]
+    : [t('Откройте эту страницу в <b>Chrome</b>'), t('Нажмите меню <b>⋮</b> справа вверху'), t('Выберите <b>«Установить приложение»</b> или «Добавить на главный экран»')];
+  openSheet(`<h3>${t('Установить Aira')}</h3><ol class="steps">${steps.map(x => `<li>${x}</li>`).join('')}</ol>
+    ${isIOS() ? `<p class="disclaimer">${t('На iPhone архив в Safari и в установленном приложении раздельный. Сначала установите Aira, потом добавляйте документы. Уже добавленные можно перенести резервной копией.')}</p>` : ''}`);
 }
 function renderInstallCard() {
   let hidden = false;
   try { hidden = localStorage.getItem('aira.install.hidden') === '1'; } catch (e) { /* ignore */ }
   $('#install-card').innerHTML = isInstalled() || hidden ? '' : `<div class="install-card">
-    <span class="li-main">Установите Aira на телефон<small>Откроется и без интернета</small></span>
-    <button class="btn primary" data-i="go">Установить</button><button class="x" data-i="hide" aria-label="Скрыть">✕</button></div>`;
+    <span class="li-main">${t('Установите Aira на телефон')}<small>${t('Откроется и без интернета')}</small></span>
+    <button class="btn primary" data-i="go">${t('Установить')}</button><button class="x" data-i="hide" aria-label="${t('Скрыть')}">✕</button></div>`;
 }
 $('#install-card').addEventListener('click', e => {
   const b = e.target.closest('[data-i]'); if (!b) return;
@@ -672,53 +701,53 @@ onInstallChange(renderInstallCard);
 
 // резервная копия
 function openBackup() {
-  openSheet(`<h3>Резервная копия</h3>
+  openSheet(`<h3>${t('Резервная копия')}</h3>
     <form class="form" id="bform">
-      <label>Придумайте пароль, не короче 8 символов<input name="p1" type="password" minlength="8" required autocomplete="new-password"></label>
-      <label>Повторите пароль<input name="p2" type="password" minlength="8" required autocomplete="new-password"></label>
-      <button class="btn primary" type="submit">Сохранить копию</button>
+      <label>${t('Придумайте пароль, не короче 8 символов')}<input name="p1" type="password" minlength="8" required autocomplete="new-password"></label>
+      <label>${t('Повторите пароль')}<input name="p2" type="password" minlength="8" required autocomplete="new-password"></label>
+      <button class="btn primary" type="submit">${t('Сохранить копию')}</button>
     </form>
-    <p class="disclaimer">Все документы, профили и записи сохранятся в один зашифрованный файл. Переписка с Aira в него не входит. Без пароля файл не открыть, восстановить пароль нельзя.</p>
-    <div class="list" style="margin-top:14px"><button class="list-item" data-b="restore"><span class="li-main">Восстановить из копии<small>Заменит документы на этом устройстве</small></span>›</button></div>`, e => {
+    <p class="disclaimer">${t('Все документы, профили и записи сохранятся в один зашифрованный файл. Переписка с Aira в него не входит. Без пароля файл не открыть, восстановить пароль нельзя.')}</p>
+    <div class="list" style="margin-top:14px"><button class="list-item" data-b="restore"><span class="li-main">${t('Восстановить из копии')}<small>${t('Заменит документы на этом устройстве')}</small></span>›</button></div>`, e => {
     if (e.target.closest('[data-b="restore"]')) { const i = $('#backup-input'); i.value = ''; i.click(); }
   });
   $('#bform').onsubmit = async e => {
     e.preventDefault();
     const f = new FormData(e.target); const btn = e.target.querySelector('button');
-    if (f.get('p1') !== f.get('p2')) return toast('Пароли не совпадают');
-    btn.disabled = true; btn.textContent = 'Шифрую…';
+    if (f.get('p1') !== f.get('p2')) return toast(t('Пароли не совпадают'));
+    btn.disabled = true; btn.textContent = t('Шифрую…');
     try {
       const url = URL.createObjectURL(await makeBackup(f.get('p1')));
       const a = document.createElement('a');
       a.href = url; a.download = `aira-${iso(new Date())}.aira`;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
-      hapticOk(); goBack(); toast('Копия готова. Не забудьте пароль', 3500);
+      hapticOk(); goBack(); toast(t('Копия готова. Не забудьте пароль'), 3500);
     } catch (err) {
-      console.error(err); btn.disabled = false; btn.textContent = 'Сохранить копию'; toast('Не удалось создать копию');
+      console.error(err); btn.disabled = false; btn.textContent = t('Сохранить копию'); toast(t('Не удалось создать копию'));
     }
   };
 }
 $('#backup-input').addEventListener('change', e => { const f = e.target.files[0]; if (f) openRestore(f); });
 function openRestore(file) {
-  openSheet(`<h3>Восстановить архив</h3>
+  openSheet(`<h3>${t('Восстановить архив')}</h3>
     <form class="form" id="rform">
-      <label>Пароль от копии «${esc(file.name)}»<input name="p" type="password" required autocomplete="off"></label>
-      <button class="btn red" type="submit">Заменить архив</button>
+      <label>${t('Пароль от копии «')}${esc(file.name)}»<input name="p" type="password" required autocomplete="off"></label>
+      <button class="btn red" type="submit">${t('Заменить архив')}</button>
     </form>
-    <p class="disclaimer">Документы и записи на этом устройстве будут заменены данными из копии.</p>`);
+    <p class="disclaimer">${t('Документы и записи на этом устройстве будут заменены данными из копии.')}</p>`);
   $('#rform').onsubmit = async e => {
     e.preventDefault();
     const btn = e.target.querySelector('button');
     const pass = new FormData(e.target).get('p');
-    btn.disabled = true; btn.textContent = 'Восстанавливаю…';
+    btn.disabled = true; btn.textContent = t('Восстанавливаю…');
     try {
       const n = await restoreBackup(file, pass);
       while (backStack.length) goBack();
-      render(); hapticOk(); toast(`Архив восстановлен: ${n} ${plural(n, 'документ', 'документа', 'документов')}`, 3500);
+      render(); hapticOk(); toast(`${t('Архив восстановлен:')} ${n} ${plural(n, t('документ'), t('документа'), t('документов'))}`, 3500);
     } catch (err) {
-      btn.disabled = false; btn.textContent = 'Заменить архив';
-      toast(err.message === 'password' ? 'Неверный пароль или файл повреждён' : err.message === 'format' ? 'Это не копия Aira' : 'Не удалось восстановить', 3500);
+      btn.disabled = false; btn.textContent = t('Заменить архив');
+      toast(err.message === 'password' ? t('Неверный пароль или файл повреждён') : err.message === 'format' ? t('Это не копия Aira') : t('Не удалось восстановить'), 3500);
     }
   };
 }
@@ -726,33 +755,34 @@ function openRestore(file) {
 // семья
 function openFamily() {
   const st = S(); const p = plan();
-  openSheet(`<h3>Профили</h3>
+  openSheet(`<h3>${t('Профили')}</h3>
     <div class="list">${st.members.map(m => `<button class="list-item" data-m="${m.id}">
       <span class="avatar">${esc(m.name[0])}</span>
-      <span class="li-main">${esc(m.name)}<small>${esc(m.relation || '')}${m.age ? ` · ${m.age} ${plural(m.age, 'год', 'года', 'лет')}` : ''} · ${st.docs.filter(d => d.memberId === m.id).length} док.</small></span>
+      <span class="li-main">${esc(m.name)}<small>${esc(t(m.relation || ''))}${m.age ? ` · ${m.age} ${plural(m.age, t('год'), t('года'), t('лет'))}` : ''} · ${st.docs.filter(d => d.memberId === m.id).length} ${t('док.')}</small></span>
       ${m.id === st.currentMemberId ? '<svg class="check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>' : ''}</button>`).join('')}</div>
-    <button class="btn" data-m="__add" style="width:100%">+ Добавить члена семьи</button>
-    <p class="disclaimer">Тариф ${p.name}: до ${p.family} ${plural(p.family, 'члена', 'членов', 'членов')} семьи.</p>`, e => {
+    <button class="btn" data-m="__add" style="width:100%">${t('+ Добавить члена семьи')}</button>
+    <p class="disclaimer">${t('Тариф {0}', p.name)}: ${t('до')} ${p.family} ${plural(p.family, t('члена'), t('членов'), t('членов'))} ${t('семьи.')}</p>`, e => {
     const b = e.target.closest('[data-m]'); if (!b) return;
     if (b.dataset.m === '__add') {
-      if (st.members.length - 1 >= p.family) { toast(`На тарифе ${p.name} лимит членов семьи`); return openPlans(); }
+      if (st.members.length - 1 >= p.family) { toast(t('На тарифе {0} лимит членов семьи', p.name)); return openPlans(); }
       return openAddMember();
     }
     st.currentMemberId = b.dataset.m; save(); haptic();
     if (zoneOpen) closeZone(true);
-    goBack(); render(); toast(`Профиль: ${member().name}`);
+    goBack(); render(); toast(`${t('Профиль:')} ${member().name}`);
   });
 }
 
+const RELATIONS = ['Сын', 'Дочь', 'Мама', 'Папа', 'Брат', 'Сестра', 'Партнёр', 'Другое'];
 function openAddMember() {
-  openSheet(`<h3>Новый профиль</h3>
+  openSheet(`<h3>${t('Новый профиль')}</h3>
     <form class="form" id="mform">
-      <label>Имя и фамилия<input name="name" required placeholder="Например, Маша Студентович"></label>
-      <label>Кем приходится<select name="relation"><option>Сын</option><option>Дочь</option><option>Мама</option><option>Папа</option><option>Брат</option><option>Сестра</option><option>Партнёр</option><option>Другое</option></select></label>
-      <div class="row3"><label>Возраст<input name="age" type="number" inputmode="numeric" min="0" max="120"></label>
-      <label>Рост, см<input name="height" type="number" inputmode="numeric"></label>
-      <label>Вес, кг<input name="weight" type="number" inputmode="numeric"></label></div>
-      <button class="btn primary" type="submit">Сохранить</button>
+      <label>${t('Имя и фамилия')}<input name="name" required placeholder="${t('Например, Маша Студентович')}"></label>
+      <label>${t('Кем приходится')}<select name="relation">${RELATIONS.map(r => `<option value="${r}">${t(r)}</option>`).join('')}</select></label>
+      <div class="row3"><label>${t('Возраст')}<input name="age" type="number" inputmode="numeric" min="0" max="120"></label>
+      <label>${t('Рост, см')}<input name="height" type="number" inputmode="numeric"></label>
+      <label>${t('Вес, кг')}<input name="weight" type="number" inputmode="numeric"></label></div>
+      <button class="btn primary" type="submit">${t('Сохранить')}</button>
     </form>`);
   $('#mform').onsubmit = e => {
     e.preventDefault();
@@ -761,7 +791,7 @@ function openAddMember() {
     const st = S();
     const m = { id: uid('m'), name, relation: f.get('relation'), age: +f.get('age') || null, height: +f.get('height') || null, weight: +f.get('weight') || null };
     st.members.push(m); st.currentMemberId = m.id; save(); hapticOk();
-    goBack(); render(); toast(`Добавлен профиль: ${name}`);
+    goBack(); render(); toast(`${t('Добавлен профиль:')} ${name}`);
   };
 }
 
@@ -769,18 +799,18 @@ function openAddMember() {
 function openPlans() {
   const st = S(); const p = plan();
   const pct = p.files === Infinity ? 5 : Math.min(100, (st.docs.length / p.files) * 100);
-  openSheet(`<h3>Тарифы</h3>
-    <div class="list"><div class="list-item"><div class="li-main">Файлов: ${st.docs.length} из ${p.files === Infinity ? '∞' : p.files}
-      <div class="meter"><i style="width:${pct}%"></i></div><small>Членов семьи: ${st.members.length - 1} из ${p.family}</small></div></div></div>
+  openSheet(`<h3>${t('Тарифы')}</h3>
+    <div class="list"><div class="list-item"><div class="li-main">${t('Файлов:')} ${st.docs.length} ${t('из')} ${p.files === Infinity ? '∞' : p.files}
+      <div class="meter"><i style="width:${pct}%"></i></div><small>${t('Членов семьи:')} ${st.members.length - 1} ${t('из')} ${p.family}</small></div></div></div>
     <div class="plans">${Object.values(PLANS).map(x => `<div class="plan ${x.id === p.id ? 'current' : ''}">
-      <div class="plan-head"><b>${x.name}</b><span>${x.price ? `${x.price}₽<small>/мес</small>` : '0₽'}</span></div>
-      <ul>${x.perks.map(k => `<li>${esc(k)}</li>`).join('')}</ul>
-      ${x.id === p.id ? '<button class="btn" disabled style="width:100%">Текущий тариф</button>' : `<button class="btn ${x.price ? 'red' : ''}" data-plan="${x.id}" style="width:100%">${x.price ? `Подключить за ${x.price}₽` : 'Перейти на Free'}</button>`}
+      <div class="plan-head"><b>${x.name}</b><span>${x.price ? `${x.price}₽<small>/${t('мес')}</small>` : '0₽'}</span></div>
+      <ul>${x.perks.map(k => `<li>${esc(t(k))}</li>`).join('')}</ul>
+      ${x.id === p.id ? `<button class="btn" disabled style="width:100%">${t('Текущий тариф')}</button>` : `<button class="btn ${x.price ? 'red' : ''}" data-plan="${x.id}" style="width:100%">${x.price ? t('Подключить за {0}₽', x.price) : t('Перейти на Free')}</button>`}
     </div>`).join('')}</div>
-    <p class="disclaimer">Прототип: оплата не подключена, тариф переключается сразу для демонстрации.</p>`, e => {
+    <p class="disclaimer">${t('Прототип: оплата не подключена, тариф переключается сразу для демонстрации.')}</p>`, e => {
     const b = e.target.closest('[data-plan]'); if (!b) return;
     st.plan = b.dataset.plan; save(); hapticOk();
-    toast(`Тариф ${PLANS[st.plan].name} включён (демо, без оплаты)`);
+    toast(t('Тариф {0} включён (демо, без оплаты)', PLANS[st.plan].name));
     openPlans();
   });
 }
@@ -789,19 +819,19 @@ function openPlans() {
 function openEditDoc(id) {
   const d = doc(id); if (!d) return;
   const st = S();
-  openSheet(`<h3>Документ</h3>
+  openSheet(`<h3>${t('Документ')}</h3>
     <form class="form" id="dform">
-      <label>Название<input name="title" value="${esc(d.title)}" required></label>
+      <label>${t('Название')}<input name="title" value="${esc(d.title)}" required></label>
       <div class="row2">
-        <label>Тип<select name="category">${GROUPS.map(g => `<optgroup label="${g.name}">${g.cats.map(id => CATEGORIES.find(c => c.id === id)).map(c => `<option value="${c.id}" ${c.id === d.category ? 'selected' : ''}>${c.name}</option>`).join('')}</optgroup>`).join('')}</select></label>
-        <label>Дата<input name="date" type="date" value="${esc(d.date || '')}"></label>
+        <label>${t('Тип')}<select name="category">${GROUPS.map(g => `<optgroup label="${g.name}">${g.cats.map(id => CATEGORIES.find(c => c.id === id)).map(c => `<option value="${c.id}" ${c.id === d.category ? 'selected' : ''}>${c.name}</option>`).join('')}</optgroup>`).join('')}</select></label>
+        <label>${t('Дата')}<input name="date" type="date" value="${esc(d.date || '')}"></label>
       </div>
-      <label>Клиника<input name="clinic" value="${esc(d.clinic || '')}" placeholder="Например, HELIX"></label>
+      <label>${t('Клиника')}<input name="clinic" value="${esc(d.clinic || '')}" placeholder="${t('Например, HELIX')}"></label>
       <div class="row2">
-        <label>Зона тела<select name="zone"><option value="">—</option>${ZONES.map(z => `<option value="${z.id}" ${z.id === d.zone ? 'selected' : ''}>${z.name}</option>`).join('')}</select></label>
-        <label>Профиль<select name="memberId">${st.members.map(m => `<option value="${m.id}" ${m.id === d.memberId ? 'selected' : ''}>${esc(firstName(m))}</option>`).join('')}</select></label>
+        <label>${t('Зона тела')}<select name="zone"><option value="">—</option>${ZONES.map(z => `<option value="${z.id}" ${z.id === d.zone ? 'selected' : ''}>${z.name}</option>`).join('')}</select></label>
+        <label>${t('Профиль')}<select name="memberId">${st.members.map(m => `<option value="${m.id}" ${m.id === d.memberId ? 'selected' : ''}>${esc(firstName(m))}</option>`).join('')}</select></label>
       </div>
-      <button class="btn primary" type="submit">Сохранить</button>
+      <button class="btn primary" type="submit">${t('Сохранить')}</button>
     </form>`);
   $('#dform').onsubmit = e => {
     e.preventDefault();
@@ -811,26 +841,26 @@ function openEditDoc(id) {
     save(); hapticOk(); goBack();
     if (isOpen($('#doc-view'))) openDoc(id);
     if (isOpen($('#chat'))) renderChat();
-    render(); toast('Сохранено');
+    render(); toast(t('Сохранено'));
   };
 }
 
 // быстрые действия
 function openQuick() {
-  openSheet(`<h3>Что сделать?</h3><div class="list">
-    <button class="list-item" data-a="upload"><span class="li-main">📄 Загрузить документ<small>Фото или PDF</small></span></button>
-    <button class="list-item" data-a="find"><span class="li-main">🔎 Найти документ<small>«ЭКГ за прошлый год»</small></span></button>
-    <button class="list-item" data-a="note"><span class="li-main">📝 Записать самочувствие<small>Попадёт в дневник и на зону тела</small></span></button>
-    <button class="list-item" data-a="family"><span class="li-main">👨‍👩‍👦 Сменить профиль<small>Сейчас: ${esc(member().name)}</small></span></button>
-    <button class="list-item" data-a="clear"><span class="li-main">🧹 Очистить переписку</span></button>
+  openSheet(`<h3>${t('Что сделать?')}</h3><div class="list">
+    <button class="list-item" data-a="upload"><span class="li-main">📄 ${t('Загрузить документ')}<small>${t('Фото или PDF')}</small></span></button>
+    <button class="list-item" data-a="find"><span class="li-main">🔎 ${t('Найти документ')}<small>${t('«ЭКГ за прошлый год»')}</small></span></button>
+    <button class="list-item" data-a="note"><span class="li-main">📝 ${t('Записать самочувствие')}<small>${t('Попадёт в дневник и на зону тела')}</small></span></button>
+    <button class="list-item" data-a="family"><span class="li-main">👨‍👩‍👦 ${t('Сменить профиль')}<small>${t('Сейчас:')} ${esc(member().name)}</small></span></button>
+    <button class="list-item" data-a="clear"><span class="li-main">🧹 ${t('Очистить переписку')}</span></button>
   </div>`, e => {
     const b = e.target.closest('[data-a]'); if (!b) return;
     const a = b.dataset.a;
     if (a === 'family') return openFamily();
     goBack();
     if (a === 'upload') pickFile(false);
-    if (a === 'find') openChat('Найди ');
-    if (a === 'note') openChat('Зафиксируй: ');
+    if (a === 'find') openChat(t('Найди '));
+    if (a === 'note') openChat(t('Зафиксируй: '));
     if (a === 'clear') { S().chat = []; save(); renderChat(); }
   });
 }
@@ -840,23 +870,23 @@ $('#chat-actions').addEventListener('click', () => { haptic(); openQuick(); });
 /* ---------- поделиться ---------- */
 function profileShareText() {
   const m = member(); const docs = docsOf().sort((a, b) => b.date.localeCompare(a.date));
-  return `Медкарта: ${m.name}\n${m.age ? m.age + ' ' + plural(m.age, 'год', 'года', 'лет') + ' · ' : ''}${m.weight ? m.weight + ' кг · ' : ''}${m.height ? m.height + ' см' : ''}\n\nДокументы (${docs.length}):\n`
-    + docs.slice(0, 15).map(d => `• ${ru(d.date)} — ${d.title}${d.clinic ? ' (' + d.clinic + ')' : ''}`).join('\n') + '\n\n— из Aira';
+  return `${t('Медкарта')}: ${m.name}\n${m.age ? m.age + ' ' + plural(m.age, t('год'), t('года'), t('лет')) + ' · ' : ''}${m.weight ? m.weight + ` ${t('кг')} · ` : ''}${m.height ? m.height + ` ${t('см')}` : ''}\n\n${t('Документы')} (${docs.length}):\n`
+    + docs.slice(0, 15).map(d => `• ${ru(d.date)} — ${d.title}${d.clinic ? ' (' + d.clinic + ')' : ''}`).join('\n') + '\n\n' + t('— из Aira');
 }
 async function shareText(text) {
   haptic();
   if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-  try { await navigator.clipboard.writeText(text); toast('Скопировано — вставьте в чат с врачом'); }
-  catch (e) { toast('Не удалось поделиться'); }
+  try { await navigator.clipboard.writeText(text); toast(t('Скопировано — вставьте в чат с врачом')); }
+  catch (e) { toast(t('Не удалось поделиться')); }
 }
 $$('[data-share]').forEach(b => b.addEventListener('click', () => shareText(profileShareText())));
 
 /* ---------- старт ---------- */
-if (!window.AIRA_DEMO) toast('Не удалось загрузить демо-данные');
+if (!window.AIRA_DEMO) toast(t('Не удалось загрузить демо-данные'));
 const openParam = new URLSearchParams(location.search).get('open');
 $$('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
 render();
 renderInstallCard();
 initBody();
 if (openParam === 'chat') openChat();
-startOffline(apply => toast('Есть новая версия. Нажмите, чтобы обновить', 15000, apply));
+startOffline(apply => toast(t('Есть новая версия. Нажмите, чтобы обновить'), 15000, apply));
