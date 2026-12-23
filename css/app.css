@@ -16,6 +16,7 @@
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --tabbar-h: 64px;
+  --bar: #1b1b1d;
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Inter, "Helvetica Neue", Arial, sans-serif;
   --font-display: "SF Pro Display", -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
 }
@@ -29,7 +30,12 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 svg.fill { fill: currentColor; stroke: none; }
 [hidden] { display: none !important; }
 
-#app { position: relative; height: 100dvh; overflow: hidden; max-width: 520px; margin: 0 auto; }
+#app { position: relative; height: 100dvh; overflow: hidden; max-width: 520px; margin: 0 auto; background: var(--bg); }
+/* если система оставила под приложением полосу, она сливается с нижней панелью */
+@media (display-mode: standalone) and (max-width: 520px) {
+  html, body { background: var(--bar); }
+  html:has(.overlay:not([hidden])), html:has(.overlay:not([hidden])) body { background: var(--bg); }
+}
 
 /* ---------- screens ---------- */
 .screen {
@@ -203,7 +209,7 @@ svg.fill { fill: currentColor; stroke: none; }
 .tabbar {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 20;
   height: calc(var(--tabbar-h) + var(--safe-bottom)); padding-bottom: var(--safe-bottom);
-  display: flex; background: #1b1b1d; border-top: 1px solid #262629;
+  display: flex; background: var(--bar); border-top: 1px solid #262629;
 }
 .tabbar button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #77777d; font-size: 11px; }
 .tabbar button svg { width: 26px; height: 26px; }
@@ -393,7 +399,7 @@ svg.fill { fill: currentColor; stroke: none; }
 /* ---------- центральная кнопка Aira в нижней панели ---------- */
 .tabbar .tab-aira { position: relative; color: #fff; font-weight: 600; }
 .tabbar .tab-aira span:last-child { margin-top: 1px; }
-.orb-tab { width: 46px; height: 46px; margin-top: -22px; box-shadow: 0 0 0 4px #1b1b1d, 0 0 0 1px rgba(255,140,140,.35) inset, 0 0 24px rgba(255,40,40,.6); transition: transform .15s; }
+.orb-tab { width: 46px; height: 46px; margin-top: -22px; box-shadow: 0 0 0 4px var(--bar), 0 0 0 1px rgba(255,140,140,.35) inset, 0 0 24px rgba(255,40,40,.6); transition: transform .15s; }
 .tabbar .tab-aira:active .orb-tab { transform: scale(.92); }
 
 /* ---------- «Поделиться медкартой» внизу профиля ---------- */

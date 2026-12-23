@@ -1,6 +1,6 @@
 // Работа без интернета: всё приложение сохраняется на телефоне при первом открытии.
 // ВАЖНО: при каждой выкладке меняйте VERSION, иначе у пользователей останется старая версия.
-const VERSION = '2026-12-23-1';
+const VERSION = '2026-12-23-2';
 const CACHE = `aira-app-${VERSION}`;
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
