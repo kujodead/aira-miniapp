@@ -101,8 +101,8 @@
     <!-- CHAT (overlay) -->
     <section class="overlay chat" id="chat" hidden>
       <header class="chat-top">
-        <button class="icon-btn ghost" id="chat-actions" aria-label="Быстрые действия">
-          <svg viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="2"/><path d="M6 5h12"/></svg>
+        <button class="clear-btn" id="chat-clear" disabled>
+          <svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg><span>Очистить чат</span>
         </button>
         <button class="close-btn" id="chat-close" aria-label="Закрыть">
           <svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>
@@ -122,9 +122,6 @@
         <div class="composer-row">
           <button type="button" class="icon-btn ghost" id="attach-btn" aria-label="Прикрепить файл">
             <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
-          </button>
-          <button type="button" class="icon-btn ghost" id="quick-btn" aria-label="Команды">
-            <svg viewBox="0 0 24 24"><circle cx="7.5" cy="7.5" r="2.5"/><circle cx="16.5" cy="7.5" r="2.5"/><circle cx="7.5" cy="16.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/></svg>
           </button>
           <span class="flex"></span>
           <button type="submit" class="send-btn" aria-label="Отправить">

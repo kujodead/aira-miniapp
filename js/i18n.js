@@ -22,11 +22,9 @@ const EN = {
   'Дата': 'Date', 'Клиника': 'Clinic', 'реф.': 'ref.', '— из Aira': '— from Aira',
   'Найди анализы крови в середине 2025': 'Find blood tests from mid 2025',
   'Болела спина весь день, зафиксируй': 'My back hurt all day, log it',
-  'Собери все доки по мигрени Димы': 'Collect all docs on Dima’s migraine',
   'Я не даю медицинских советов и не толкую результаты — это может сделать только врач.\n\nНо я могу быстро найти нужные документы, чтобы показать их на приёме.': 'I don’t give medical advice or interpret results. Only a doctor can do that.\n\nBut I can quickly find the documents to show at your appointment.',
   'Найти анализы крови': 'Find blood tests', 'q:Найди анализы крови': 'q:Find blood tests', 'Что ты умеешь?': 'What can you do?', 'q:Что ты умеешь?': 'q:What can you do?',
-  'Привет{0}! Я Aira — храню твою медицинскую историю.\n\n• <b>Пришли фото или PDF</b> — я сохраню документ и разложу по полочкам\n• <b>Спроси</b>: «найди ЭКГ за прошлый год», «рецепты Димы»\n• <b>Запиши самочувствие</b>: «болела голова вечером, зафиксируй»\n\nЯ не ставлю диагнозы и не даю советов — только нахожу и показываю твои документы.': 'Hi{0}! I’m Aira, I keep your medical history.\n\n• <b>Send a photo or PDF</b> and I’ll save and sort it\n• <b>Ask</b>: “find ECG from last year”, “Dima’s prescriptions”\n• <b>Log how you feel</b>: “had a headache this evening, log it”\n\nI don’t diagnose or give advice. I only find and show your documents.',
-  'Мигрень Димы': 'Dima’s migraine', 'q:Собери все доки по мигрени Димы': 'q:Collect all docs on Dima’s migraine',
+  'Привет{0}! Я Aira — храню твою медицинскую историю.\n\n• <b>Пришли фото или PDF</b> — я сохраню документ и разложу по полочкам\n• <b>Спроси</b>: «найди ЭКГ за прошлый год», «покажи рецепты»\n• <b>Запиши самочувствие</b>: «болела голова вечером, зафиксируй»\n\nЯ не ставлю диагнозы и не даю советов — только нахожу и показываю твои документы.': 'Hi{0}! I’m Aira, I keep your medical history.\n\n• <b>Send a photo or PDF</b> and I’ll save and sort it\n• <b>Ask</b>: “find ECG from last year”, “show prescriptions”\n• <b>Log how you feel</b>: “had a headache this evening, log it”\n\nI don’t diagnose or give advice. I only find and show your documents.',
   'Записал в дневник самочувствия:': 'Added to your diary:', 'Профиль': 'Profile', 'Профиль:': 'Profile:', 'Зона': 'Area', 'Время': 'Time',
   'Открыть «{0}»': 'Open “{0}”', 'Отменить': 'Undo', ' у {0}': ' for {0}',
   'Ничего не нашёл{0}{1}.\n\nПопробуй по-другому: «анализ крови», «ЭКГ», «рецепты», «справки», или укажи период — «в 2025», «прошлым летом».': 'Nothing found{0}{1}.\n\nTry “blood test”, “ECG”, “prescriptions”, “certificates”, or add a period: “in 2025”, “last summer”.',
@@ -45,13 +43,11 @@ const EN = {
   'Иконка на экране и работа без интернета': 'Home screen icon, works offline', 'Резервная копия': 'Backup',
   'Сохранить архив или восстановить на новом телефоне': 'Save your archive or restore it on a new phone', 'Язык': 'Language', 'Тема': 'Theme', 'Тёмная': 'Dark', 'Светлая': 'Light',
   'Данные и приватность': 'Data and privacy', 'Где хранятся документы': 'Where documents are stored',
-  'Сбросить демо-данные': 'Reset demo data', 'Вернуть демо-профиль к исходному виду': 'Restore the original demo profile',
   'Это прототип. Все документы и записи хранятся': 'This is a prototype. All documents and entries are stored', 'только на этом устройстве': 'only on this device',
   'в памяти приложения. Никуда не отправляются.': 'in the app’s storage. Nothing is sent anywhere.',
   'Если удалить приложение или очистить данные браузера, архив пропадёт. Сохраняйте резервную копию: Настройки → «Резервная копия».': 'If you delete the app or clear browser data, the archive is lost. Keep a backup: Settings → Backup.',
   'Aira не ставит диагнозы, не толкует анализы и не даёт медицинских рекомендаций. Она только хранит, находит и показывает ваши документы.': 'Aira does not diagnose, interpret tests or give medical advice. It only stores, finds and shows your documents.',
   'Демо-профиль «Студент Студентович» вымышлен.': 'The demo profile “Студент Студентович” is fictional.',
-  'Сбросить все изменения и загруженные файлы?': 'Reset all changes and uploaded files?', 'Демо-данные восстановлены': 'Demo data restored',
   'Aira появится на экране телефона': 'Aira will appear on your home screen', 'Установить Aira': 'Install Aira',
   'Откройте эту страницу в <b>Safari</b>': 'Open this page in <b>Safari</b>', 'Нажмите кнопку <b>«Поделиться»</b> (квадрат со стрелкой)': 'Tap <b>Share</b> (the square with an arrow)',
   'Выберите <b>«На экран „Домой“»</b> и нажмите «Добавить»': 'Choose <b>Add to Home Screen</b> and tap Add', 'Откройте эту страницу в <b>Chrome</b>': 'Open this page in <b>Chrome</b>',
@@ -65,6 +61,15 @@ const EN = {
   'Восстановить архив': 'Restore archive', 'Пароль от копии «': 'Password for «', 'Заменить архив': 'Replace archive',
   'Документы и записи на этом устройстве будут заменены данными из копии.': 'Documents and entries on this device will be replaced with the backup.',
   'Восстанавливаю…': 'Restoring…', 'Архив восстановлен:': 'Archive restored:', 'Неверный пароль или файл повреждён': 'Wrong password or damaged file', 'Это не копия Aira': 'This isn’t an Aira backup', 'Не удалось восстановить': 'Couldn’t restore',
+  'Изменить профиль': 'Edit profile', 'Удалить профиль': 'Delete profile', 'Профиль удалён': 'Profile deleted', 'Этот профиль удалён': 'This profile was deleted',
+  'Это единственный профиль, поэтому удалить его нельзя.': 'This is the only profile, so it can’t be deleted.',
+  'Удалить профиль «{0}»? Вместе с ним удалятся его документы ({1}) и записи. Вернуть их можно только из резервной копии.': 'Delete the “{0}” profile? Its documents ({1}) and entries will be deleted too. You can only get them back from a backup.',
+  'Мой профиль': 'My profile', 'Заполнить профиль': 'Fill in profile', 'Пример': 'Example', 'Покажи рецепты': 'Show prescriptions',
+  'Очистить чат': 'Clear chat', 'Очистить чат? Документы и записи останутся.': 'Clear the chat? Your documents and entries will stay.',
+  'Фото': 'Photo', 'Выбрать из галереи': 'Choose from gallery', 'PDF с телефона': 'PDF from your phone', 'Сделать новое фото': 'Take a new photo',
+  'Сбросить всё': 'Reset everything', 'Чистый профиль и пример, как при первом запуске': 'Empty profile and the example, as on first launch', 'Всё сброшено': 'Everything was reset',
+  'Удалить все профили, документы и записи с этого устройства? Вернуть их можно только из резервной копии.': 'Delete all profiles, documents and entries from this device? You can only get them back from a backup.',
+  'Добавьте Aira на главный экран': 'Add Aira to your home screen', 'Будет открываться как обычное приложение, даже без интернета.': 'It opens like a regular app, even offline.', 'Позже': 'Later',
   'Профили': 'Profiles', '+ Добавить члена семьи': '+ Add a family member', 'до': 'up to', 'семьи.': 'of your family.',
   'На тарифе {0} лимит членов семьи': 'Family limit reached on the {0} plan', 'Новый профиль': 'New profile', 'Имя и фамилия': 'Full name', 'Например, Маша Студентович': 'For example, Mary Smith',
   'Кем приходится': 'Relation', 'Возраст': 'Age', 'Рост, см': 'Height, cm', 'Вес, кг': 'Weight, kg', 'Сохранить': 'Save', 'Добавлен профиль:': 'Profile added:',
@@ -72,8 +77,6 @@ const EN = {
   'Членов семьи:': 'Family members:', 'Текущий тариф': 'Current plan', 'Подключить за {0}₽': 'Get for {0}₽', 'Перейти на Free': 'Switch to Free',
   'Прототип: оплата не подключена, тариф переключается сразу для демонстрации.': 'Prototype: payments are off, plans switch instantly for the demo.', 'Тариф {0} включён (демо, без оплаты)': '{0} plan is on (demo, no payment)',
   'Документ': 'Document', 'Название': 'Title', 'Тип': 'Type', 'Например, HELIX': 'For example, HELIX', 'Зона тела': 'Body area', 'Сохранено': 'Saved',
-  'Что сделать?': 'What would you like to do?', 'Фото или PDF': 'Photo or PDF', 'Найти документ': 'Find a document', '«ЭКГ за прошлый год»': '“ECG from last year”',
-  'Попадёт в дневник и на зону тела': 'Goes to your diary and the body area', 'Сменить профиль': 'Switch profile', 'Очистить переписку': 'Clear chat', 'Найди ': 'Find ',
   'Медкарта': 'Medical record', 'Документы': 'Documents', 'Скопировано — вставьте в чат с врачом': 'Copied. Paste it into a chat with your doctor', 'Не удалось поделиться': 'Couldn’t share',
   'Не удалось загрузить демо-данные': 'Couldn’t load demo data', 'Есть новая версия. Нажмите, чтобы обновить': 'New version available. Tap to update',
   'Показатель': 'Test', 'Результат': 'Result', 'Ед.': 'Unit', 'Реф. знач.': 'Ref. range', 'Пациент': 'Patient', 'Заключение (текст документа):': 'Report (document text):', 'не указана': 'not set',
@@ -86,17 +89,14 @@ const EN = {
   'Назад': 'Back', 'Быстрые действия': 'Quick actions', 'Закрыть': 'Close', 'Сообщение': 'Message', 'Прикрепить файл': 'Attach a file', 'Команды': 'Commands', 'Отправить': 'Send',
   'Загружаю 3D-модель…': 'Loading 3D model…', 'Поделиться медкартой': 'Share medical record', 'Сводка': 'Summary',
 };
-
 const KEY = 'aira.lang';
 let cur = 'ru';
 try { if (localStorage.getItem(KEY) === 'en') cur = 'en'; } catch (e) { /* ignore */ }
-
 export const lang = () => cur;
 export function t(ru, ...args) {
   const s = cur === 'en' && Object.hasOwn(EN, ru) ? EN[ru] : ru;
   return args.length ? s.replace(/\{(\d)\}/g, (_, i) => args[i]) : s;
 }
-
 // надписи, которые лежат прямо в index.html
 const fixed = [];
 export function collectStatic(root) {

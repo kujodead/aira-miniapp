@@ -1,4 +1,4 @@
-import { S, save, uid, member, doc, docsOf, isFav, toggleFav, plan, resetAll, PLANS, CATEGORIES, GROUPS, groupOf, ZONES,
+import { S, save, uid, member, doc, docsOf, isFav, toggleFav, plan, removeMember, nameOf, filesUsed, familyUsed, resetAll, PLANS, CATEGORIES, GROUPS, groupOf, ZONES,
   catName, zoneName, idbPut, idbDel, fileUrl } from './store.js';
 import { analyze, guessMeta, detectMember, ru, iso, pad } from './search.js';
 import { card, paper, metaGrid, esc } from './docviews.js';
@@ -122,9 +122,10 @@ window.addEventListener('resize', fitName);
 
 function renderProfile() {
   const m = member();
-  $('#p-name').textContent = m ? m.name : '—';
+  $('#p-name').textContent = nameOf(m);
   fitName();
   $('#p-meta').textContent = m ? [m.age && `${m.age} ${plural(m.age, t('год'), t('года'), t('лет'))}`, m.weight && `${m.weight}${lang() === 'en' ? ' ' : ''}${t('кг')}`, m.height && `${m.height} ${t('см')}`].filter(Boolean).join(' • ') : '';
+  if (!m.name) $('#p-meta').innerHTML = `<button class="fill-btn">${t('Заполнить профиль')}</button>`;
   const stats = zoneStats(m.id);
   body3d && body3d.setZones(Object.keys(stats));
   $('#zone-chips').innerHTML = Object.keys(stats).length
@@ -136,6 +137,7 @@ function renderProfile() {
 $('#zone-chips').addEventListener('click', e => { const b = e.target.closest('[data-zone]'); if (b) openZone(b.dataset.zone); });
 $('#zone-back').addEventListener('click', goBack);
 $('#member-switch').addEventListener('click', () => openFamily());
+$('#p-meta').addEventListener('click', e => { if (e.target.closest('.fill-btn')) { haptic(); openMemberForm(member().id, true); } });
 
 function openZone(id) {
   haptic();
@@ -218,7 +220,7 @@ let groupFilter = 'all';
 const chev = '<svg class="chev" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg>';
 function renderSummary() {
   const m = member();
-  $('#summary-member').innerHTML = `${esc(m.name)} ${chev}`;
+  $('#summary-member').innerHTML = `${esc(nameOf(m))} ${chev}`;
   const recent = Date.now() - 1000 * 60 * 60 * 24;
   const docs = docsOf().slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   const favs = docs.filter(d => isFav(d.id));
@@ -263,6 +265,7 @@ $('#summary-add').addEventListener('click', () => { haptic(); openAdd(); });
 
 /* ---------- «+»: выбор, что добавить ---------- */
 const ICON = {
+  photo: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M4 17l5-4 3 2 4-4 4 4"/></svg>',
   file: '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 18v-6M9 15l3-3 3 3"/></svg>',
   camera: '<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
   note: '<svg viewBox="0 0 24 24"><path d="M5 4h10l4 4v12H5z"/><path d="M8 12h8M8 16h5"/></svg>',
@@ -276,9 +279,22 @@ function openAdd() {
     const b = e.target.closest('[data-add]'); if (!b) return;
     const a = b.dataset.add;
     goBack();
-    if (a === 'file') pickFile(false);
-    if (a === 'camera') pickFile(true);
+    if (a === 'file') pickFile();
+    if (a === 'camera') pickFile('camera');
     if (a === 'note') openChat(t('Зафиксируй: '));
+  });
+}
+
+// «+» в чате: только загрузка документа
+function openAttach() {
+  const row = (kind, icon, name, hint) => `<button class="list-item" data-pick="${kind}"><span class="avatar ic">${icon}</span><span class="li-main">${name}<small>${hint}</small></span></button>`;
+  openSheet(`<h3>${t('Загрузить документ')}</h3><div class="list">
+    ${row('photo', ICON.photo, t('Фото'), t('Выбрать из галереи'))}
+    ${row('pdf', ICON.file, t('Документ'), t('PDF с телефона'))}
+    ${row('camera', ICON.camera, t('Сделать новое фото'), t('Снять бумажный документ камерой'))}
+  </div>`, e => {
+    const b = e.target.closest('[data-pick]'); if (!b) return;
+    goBack(); pickFile(b.dataset.pick);
   });
 }
 
@@ -363,13 +379,16 @@ async function renderUploadPreview(d) {
 
 function docShareText(d) {
   const m = member(d.memberId);
-  return `${d.title}\n${m ? m.name + '\n' : ''}${t('Дата')}: ${d.date ? ru(d.date) : '—'}\n${t('Клиника')}: ${d.clinic || '—'}`
+  return `${d.title}\n${m && m.name ? m.name + '\n' : ''}${t('Дата')}: ${d.date ? ru(d.date) : '—'}\n${t('Клиника')}: ${d.clinic || '—'}`
     + (d.fields ? '\n\n' + d.fields.map(f => `${f.name}: ${f.value} ${f.unit} (${t('реф.')} ${f.ref})`).join('\n') : '')
     + (d.conclusion ? `\n\n${d.conclusion}` : '') + '\n\n' + t('— из Aira');
 }
 
 /* ---------- ЧАТ ---------- */
-const suggests = () => [t('Найди анализы крови в середине 2025'), t('Болела спина весь день, зафиксируй'), t('Собери все доки по мигрени Димы')];
+// искать предлагаем, только когда в профиле есть документы
+const suggests = () => docsOf().length
+  ? [t('Найди анализы крови в середине 2025'), t('Болела спина весь день, зафиксируй'), t('Покажи рецепты')]
+  : [t('Болела спина весь день, зафиксируй'), t('Что ты умеешь?')];
 const bulb = '<svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></svg>';
 
 function openChat(prefill) {
@@ -384,11 +403,18 @@ function openChat(prefill) {
 function closeChat() { leave($('#chat')); render(); }
 $$('[data-open-chat]').forEach(b => b.addEventListener('click', e => { if (e.target.closest('[data-open-settings]')) return; haptic(); openChat(); }));
 $('#chat-close').addEventListener('click', goBack);
+let clears = 0;
+$('#chat-clear').addEventListener('click', async () => {
+  haptic();
+  if (!(await confirmBox(t('Очистить чат? Документы и записи останутся.')))) return;
+  clears++; S().chat = []; save(); renderChat();
+});
 
 function renderChat() {
   const st = S();
   const has = st.chat.length > 0;
   $('#chat').classList.toggle('compact', has);
+  $('#chat-clear').disabled = !has;
   $('#suggests').innerHTML = has ? '' : suggests().map(s => `<button class="suggest" data-q="${esc(s)}">${bulb}${esc(s)}</button>`).join('');
   $('#messages').innerHTML = st.chat.map(msgHtml).join('');
   hydrate($('#messages'));
@@ -432,9 +458,10 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 async function ask(text) {
   text = text.trim(); if (!text) return;
   push({ from: 'user', kind: 'text', text });
-  const stop = typing();
+  const stop = typing(); const n = clears;
   await wait(450 + Math.random() * 450);
   stop();
+  if (n !== clears) return; // чат очистили, пока Aira отвечала
   push(reply(text));
 }
 
@@ -448,15 +475,15 @@ function reply(text) {
     chips: [{ l: t('Найти анализы крови'), a: t('q:Найди анализы крови') }, { l: t('Что ты умеешь?'), a: t('q:Что ты умеешь?') }] };
 
   if (a.intent === 'hello' || a.intent === 'help') return { from: 'bot', html:
-    t('Привет{0}! Я Aira — храню твою медицинскую историю.\n\n• <b>Пришли фото или PDF</b> — я сохраню документ и разложу по полочкам\n• <b>Спроси</b>: «найди ЭКГ за прошлый год», «рецепты Димы»\n• <b>Запиши самочувствие</b>: «болела голова вечером, зафиксируй»\n\nЯ не ставлю диагнозы и не даю советов — только нахожу и показываю твои документы.', cur ? ', ' + esc(firstName(cur)) : ''),
-    chips: [{ l: t('Загрузить документ'), a: 'upload', primary: true }, { l: t('Мигрень Димы'), a: t('q:Собери все доки по мигрени Димы') }] };
+    t('Привет{0}! Я Aira — храню твою медицинскую историю.\n\n• <b>Пришли фото или PDF</b> — я сохраню документ и разложу по полочкам\n• <b>Спроси</b>: «найди ЭКГ за прошлый год», «покажи рецепты»\n• <b>Запиши самочувствие</b>: «болела голова вечером, зафиксируй»\n\nЯ не ставлю диагнозы и не даю советов — только нахожу и показываю твои документы.', cur && cur.name ? ', ' + esc(firstName(cur)) : ''),
+    chips: [{ l: t('Загрузить документ'), a: 'upload', primary: true }, ...(docsOf().length ? [{ l: t('Покажи рецепты'), a: `q:${t('Покажи рецепты')}` }] : [])] };
 
   if (a.intent === 'note') {
     const m = member(a.memberId) || cur;
     const n = { id: uid('n'), memberId: m.id, date: nowLocal(), zone: a.zone, text: a.text };
     st.notes.push(n); save(); hapticOk();
     return { from: 'bot', html:
-      `${t('Записал в дневник самочувствия:')}\n«${esc(n.text)}»\n\n${t('Профиль')}: ${esc(m.name)}${n.zone ? `\n${t('Зона')}: ${esc(zoneName(n.zone))}` : ''}\n${t('Время')}: ${ru(n.date)} ${hhmm(n.date)}`,
+      `${t('Записал в дневник самочувствия:')}\n«${esc(n.text)}»\n\n${t('Профиль')}: ${esc(nameOf(m))}${n.zone ? `\n${t('Зона')}: ${esc(zoneName(n.zone))}` : ''}\n${t('Время')}: ${ru(n.date)} ${hhmm(n.date)}`,
       chips: [...(n.zone ? [{ l: t('Открыть «{0}»', zoneName(n.zone)), a: `zone:${n.zone}:${m.id}` }] : []), { l: t('Отменить'), a: `undo-note:${n.id}` }] };
   }
 
@@ -504,12 +531,14 @@ function chipAction(a) {
   const rest = a.slice(kind.length + 1);
   const st = S();
   if (kind === 'q') return ask(rest);
-  if (kind === 'upload') return pickFile(false);
+  if (kind === 'upload') return pickFile();
   if (kind === 'open') return openDoc(x);
   if (kind === 'edit') return openEditDoc(x);
   if (kind === 'plans') return openPlans();
   if (kind === 'tab') { while (backStack.length) goBack(); return setTab(x); }
-  if (kind === 'member') { st.currentMemberId = x; save(); render(); return toast(`${t('Профиль:')} ${member().name}`); }
+  // профиль из старого сообщения могли удалить
+  if ((kind === 'member' && !member(x)) || (kind === 'zone' && y && !member(y))) return toast(t('Этот профиль удалён'));
+  if (kind === 'member') { st.currentMemberId = x; save(); render(); return toast(`${t('Профиль:')} ${nameOf(member())}`); }
   if (kind === 'zone') {
     if (y && y !== st.currentMemberId) { st.currentMemberId = y; save(); }
     while (backStack.length) goBack();
@@ -530,17 +559,19 @@ function chipAction(a) {
 }
 
 /* ---------- загрузка файлов ---------- */
-function pickFile(camera = false) {
+// kind: any — фото и PDF, photo — галерея, pdf — документ, camera — новый снимок
+function pickFile(kind = 'any') {
   const p = plan();
-  if (S().docs.length >= p.files) {
+  if (filesUsed() >= p.files) {
     openChat();
     return push({ from: 'bot', html: t('На тарифе {0} можно хранить до {1} файлов — лимит исчерпан.', `<b>${p.name}</b>`, p.files), chips: [{ l: t('Тарифы'), a: 'plans', primary: true }] });
   }
-  const inp = $(camera ? '#camera-input' : '#file-input');
+  const inp = $(kind === 'camera' ? '#camera-input' : '#file-input');
+  if (kind !== 'camera') inp.accept = { photo: 'image/*', pdf: 'application/pdf' }[kind] || 'image/*,application/pdf';
   inp.value = '';
   inp.click();
 }
-$('#attach-btn').addEventListener('click', () => { haptic(); openAdd(); });
+$('#attach-btn').addEventListener('click', () => { haptic(); openAttach(); });
 $('#file-input').addEventListener('change', e => { const f = e.target.files[0]; if (f) handleFile(f); });
 $('#camera-input').addEventListener('change', e => { const f = e.target.files[0]; if (f) handleFile(f); });
 
@@ -591,7 +622,7 @@ async function handleFile(file) {
   };
   st.docs.push(d); save();
   stop(); hapticOk();
-  const lines = [`<b>${esc(d.title)}</b>`, `${t('Дата')}: ${ru(d.date)}${meta.date ? '' : ` (${t('дата загрузки')})`}`, `${t('Клиника')}: ${esc(d.clinic || t('не определена'))}`, `${t('Профиль')}: ${esc(who.name)}`];
+  const lines = [`<b>${esc(d.title)}</b>`, `${t('Дата')}: ${ru(d.date)}${meta.date ? '' : ` (${t('дата загрузки')})`}`, `${t('Клиника')}: ${esc(d.clinic || t('не определена'))}`, `${t('Профиль')}: ${esc(nameOf(who))}`];
   if (meta.confident) {
     push({ from: 'bot', html: `${t('Принял твой документ!')}\n${t('Записал:')}\n${lines.join('\n')}`, chips: [{ l: t('Открыть'), a: `open:${id}`, primary: true }, { l: t('Исправить'), a: `edit:${id}` }] });
   } else {
@@ -620,8 +651,8 @@ function openSettings() {
   const st = S(); const p = plan();
   openSheet(`<h3>${t('Настройки')}</h3>
     <div class="list">
-      <button class="list-item" data-s="family"><span class="avatar">${esc(firstName(member())[0] || '?')}</span><span class="li-main">${t('Профили семьи')}<small>${t('Сейчас:')} ${esc(member().name)} · ${t('всего')} ${st.members.length}</small></span>›</button>
-      <button class="list-item" data-s="plans"><span class="avatar">★</span><span class="li-main">${t('Тариф {0}', p.name)}<small>${t('Файлов:')} ${st.docs.length} ${t('из')} ${p.files === Infinity ? '∞' : p.files}</small></span>›</button>
+      <button class="list-item" data-s="family"><span class="avatar">${esc(nameOf(member())[0])}</span><span class="li-main">${t('Профили семьи')}<small>${t('Сейчас:')} ${esc(nameOf(member()))} · ${t('всего')} ${st.members.length}</small></span>›</button>
+      <button class="list-item" data-s="plans"><span class="avatar">★</span><span class="li-main">${t('Тариф {0}', p.name)}<small>${t('Файлов:')} ${filesUsed()} ${t('из')} ${p.files === Infinity ? '∞' : p.files}</small></span>›</button>
     </div>
     <div class="list">
       ${isInstalled() ? '' : `<button class="list-item" data-s="install"><span class="li-main">${t('Установить на телефон')}<small>${t('Иконка на экране и работа без интернета')}</small></span>›</button>`}
@@ -633,7 +664,7 @@ function openSettings() {
       <span class="seg" role="group">${[['dark', t('Тёмная')], ['light', t('Светлая')]].map(([id, n]) => `<button data-theme-set="${id}" aria-pressed="${theme() === id}">${n}</button>`).join('')}</span></div></div>
     <div class="list">
       <button class="list-item" data-s="privacy"><span class="li-main">${t('Данные и приватность')}<small>${t('Где хранятся документы')}</small></span>›</button>
-      <button class="list-item" data-s="reset"><span class="li-main" style="color:var(--danger)">${t('Сбросить демо-данные')}<small>${t('Вернуть демо-профиль к исходному виду')}</small></span></button>
+      <button class="list-item" data-s="reset"><span class="li-main" style="color:var(--danger)">${t('Сбросить всё')}<small>${t('Чистый профиль и пример, как при первом запуске')}</small></span></button>
     </div>`, async e => {
     const l = e.target.closest('[data-lang]');
     if (l) { if (l.dataset.lang !== lang()) switchLang(l.dataset.lang); return; }
@@ -651,8 +682,8 @@ function openSettings() {
       <div class="list-item"><div class="li-main">${t('Aira не ставит диагнозы, не толкует анализы и не даёт медицинских рекомендаций. Она только хранит, находит и показывает ваши документы.')}</div></div>
       <div class="list-item"><div class="li-main">${t('Демо-профиль «Студент Студентович» вымышлен.')}</div></div></div>`);
     if (s === 'reset') {
-      if (!(await confirmBox(t('Сбросить все изменения и загруженные файлы?')))) return;
-      await resetAll(); while (backStack.length) goBack(); render(); toast(t('Демо-данные восстановлены'));
+      if (!(await confirmBox(t('Удалить все профили, документы и записи с этого устройства? Вернуть их можно только из резервной копии.')))) return;
+      await resetAll(); while (backStack.length) goBack(); render(); toast(t('Всё сброшено'));
     }
   });
 }
@@ -676,13 +707,36 @@ function switchLang(l) {
 }
 
 // установка на телефон
-async function openInstall() {
-  if (canPrompt()) { if (await install()) toast(t('Aira появится на экране телефона')); return; }
+async function runInstall() { if (await install()) toast(t('Aira появится на экране телефона')); }
+function installSteps() {
   const steps = isIOS()
     ? [t('Откройте эту страницу в <b>Safari</b>'), t('Нажмите кнопку <b>«Поделиться»</b> (квадрат со стрелкой)'), t('Выберите <b>«На экран „Домой“»</b> и нажмите «Добавить»')]
     : [t('Откройте эту страницу в <b>Chrome</b>'), t('Нажмите меню <b>⋮</b> справа вверху'), t('Выберите <b>«Установить приложение»</b> или «Добавить на главный экран»')];
-  openSheet(`<h3>${t('Установить Aira')}</h3><ol class="steps">${steps.map(x => `<li>${x}</li>`).join('')}</ol>
-    ${isIOS() ? `<p class="disclaimer">${t('На iPhone архив в Safari и в установленном приложении раздельный. Сначала установите Aira, потом добавляйте документы. Уже добавленные можно перенести резервной копией.')}</p>` : ''}`);
+  return `<ol class="steps">${steps.map(x => `<li>${x}</li>`).join('')}</ol>
+    ${isIOS() ? `<p class="disclaimer">${t('На iPhone архив в Safari и в установленном приложении раздельный. Сначала установите Aira, потом добавляйте документы. Уже добавленные можно перенести резервной копией.')}</p>` : ''}`;
+}
+function openInstall() {
+  if (canPrompt()) return runInstall();
+  openSheet(`<h3>${t('Установить Aira')}</h3>${installSteps()}`);
+}
+// при первом открытии сайта предлагаем добавить Aira на главный экран
+function openWelcome() {
+  openSheet(`<div class="welcome" id="welcome"><img src="icons/icon-192.png" alt="" width="72" height="72">
+    <h3>${t('Добавьте Aira на главный экран')}</h3>
+    <p>${t('Будет открываться как обычное приложение, даже без интернета.')}</p></div>
+    ${canPrompt() ? `<button class="btn red" data-w="go">${t('Установить')}</button>` : installSteps()}
+    <button class="btn" data-w="later">${t('Позже')}</button>`, e => {
+    const b = e.target.closest('[data-w]'); if (!b) return;
+    goBack();
+    if (b.dataset.w === 'go') runInstall();
+  });
+}
+function welcomeOnce() {
+  try {
+    if (isInstalled() || localStorage.getItem('aira.welcome') === '1') return;
+    localStorage.setItem('aira.welcome', '1');
+  } catch (e) { return; }
+  openWelcome();
 }
 function renderInstallCard() {
   let hidden = false;
@@ -697,7 +751,11 @@ $('#install-card').addEventListener('click', e => {
   try { localStorage.setItem('aira.install.hidden', '1'); } catch (err) { /* ignore */ }
   renderInstallCard();
 });
-onInstallChange(renderInstallCard);
+onInstallChange(() => {
+  renderInstallCard();
+  // браузер разрешил установку уже после показа окна: меняем шаги на кнопку
+  if (canPrompt() && $('#welcome') && isOpen($('#sheet'))) openWelcome();
+});
 
 // резервная копия
 function openBackup() {
@@ -756,52 +814,76 @@ function openRestore(file) {
 function openFamily() {
   const st = S(); const p = plan();
   openSheet(`<h3>${t('Профили')}</h3>
-    <div class="list">${st.members.map(m => `<button class="list-item" data-m="${m.id}">
-      <span class="avatar">${esc(m.name[0])}</span>
-      <span class="li-main">${esc(m.name)}<small>${esc(t(m.relation || ''))}${m.age ? ` · ${m.age} ${plural(m.age, t('год'), t('года'), t('лет'))}` : ''} · ${st.docs.filter(d => d.memberId === m.id).length} ${t('док.')}</small></span>
-      ${m.id === st.currentMemberId ? '<svg class="check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>' : ''}</button>`).join('')}</div>
+    <div class="list">${st.members.map(m => `<div class="member-row"><button class="list-item" data-m="${m.id}">
+      <span class="avatar">${esc(nameOf(m)[0])}</span>
+      <span class="li-main">${esc(nameOf(m))}<small>${esc(t(m.relation || ''))}${m.age ? ` · ${m.age} ${plural(m.age, t('год'), t('года'), t('лет'))}` : ''} · ${st.docs.filter(d => d.memberId === m.id).length} ${t('док.')}</small></span>
+      ${m.id === st.currentMemberId ? '<svg class="check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>' : ''}</button>
+      <button class="m-edit" data-edit="${m.id}" aria-label="${esc(`${t('Изменить профиль')}: ${nameOf(m)}`)}"><svg viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19l-4 1zM14 7l3 3"/></svg></button></div>`).join('')}</div>
     <button class="btn" data-m="__add" style="width:100%">${t('+ Добавить члена семьи')}</button>
     <p class="disclaimer">${t('Тариф {0}', p.name)}: ${t('до')} ${p.family} ${plural(p.family, t('члена'), t('членов'), t('членов'))} ${t('семьи.')}</p>`, e => {
+    const ed = e.target.closest('[data-edit]');
+    if (ed) { haptic(); return openMemberForm(ed.dataset.edit); }
     const b = e.target.closest('[data-m]'); if (!b) return;
     if (b.dataset.m === '__add') {
-      if (st.members.length - 1 >= p.family) { toast(t('На тарифе {0} лимит членов семьи', p.name)); return openPlans(); }
-      return openAddMember();
+      if (familyUsed() >= p.family) { toast(t('На тарифе {0} лимит членов семьи', p.name)); return openPlans(); }
+      return openMemberForm();
     }
     st.currentMemberId = b.dataset.m; save(); haptic();
     if (zoneOpen) closeZone(true);
-    goBack(); render(); toast(`${t('Профиль:')} ${member().name}`);
+    goBack(); render(); toast(`${t('Профиль:')} ${nameOf(member())}`);
   });
 }
 
 const RELATIONS = ['Сын', 'Дочь', 'Мама', 'Папа', 'Брат', 'Сестра', 'Партнёр', 'Другое'];
-function openAddMember() {
-  openSheet(`<h3>${t('Новый профиль')}</h3>
+// одна форма на новый профиль (без id) и на изменение существующего
+function openMemberForm(id, close) {
+  const st = S(); const old = id ? member(id) : null;
+  if (id && !old) return;
+  const v = old || {};
+  const rels = [...({ 'Я': ['Я'], 'Пример': ['Пример', 'Я'] }[v.relation] || []), ...RELATIONS];
+  openSheet(`<h3>${old ? t('Изменить профиль') : t('Новый профиль')}</h3>
     <form class="form" id="mform">
-      <label>${t('Имя и фамилия')}<input name="name" required placeholder="${t('Например, Маша Студентович')}"></label>
-      <label>${t('Кем приходится')}<select name="relation">${RELATIONS.map(r => `<option value="${r}">${t(r)}</option>`).join('')}</select></label>
-      <div class="row3"><label>${t('Возраст')}<input name="age" type="number" inputmode="numeric" min="0" max="120"></label>
-      <label>${t('Рост, см')}<input name="height" type="number" inputmode="numeric"></label>
-      <label>${t('Вес, кг')}<input name="weight" type="number" inputmode="numeric"></label></div>
+      <label>${t('Имя и фамилия')}<input name="name" required value="${esc(v.name || '')}" placeholder="${t('Например, Маша Студентович')}"></label>
+      <label>${t('Кем приходится')}<select name="relation">${rels.map(r => `<option value="${r}" ${r === v.relation ? 'selected' : ''}>${t(r)}</option>`).join('')}</select></label>
+      <div class="row3"><label>${t('Возраст')}<input name="age" type="number" inputmode="numeric" min="0" max="120" value="${esc(v.age || '')}"></label>
+      <label>${t('Рост, см')}<input name="height" type="number" inputmode="numeric" value="${esc(v.height || '')}"></label>
+      <label>${t('Вес, кг')}<input name="weight" type="number" inputmode="numeric" value="${esc(v.weight || '')}"></label></div>
       <button class="btn primary" type="submit">${t('Сохранить')}</button>
-    </form>`);
+      ${old && !close && st.members.length > 1 ? `<button class="btn danger" type="button" id="m-del">${t('Удалить профиль')}</button>` : ''}
+    </form>
+    ${old && st.members.length < 2 ? `<p class="disclaimer">${t('Это единственный профиль, поэтому удалить его нельзя.')}</p>` : ''}`);
   $('#mform').onsubmit = e => {
     e.preventDefault();
     const f = new FormData(e.target);
     const name = String(f.get('name') || '').trim(); if (!name) return;
-    const st = S();
-    const m = { id: uid('m'), name, relation: f.get('relation'), age: +f.get('age') || null, height: +f.get('height') || null, weight: +f.get('weight') || null };
+    const data = { name, relation: f.get('relation'), age: +f.get('age') || null, height: +f.get('height') || null, weight: +f.get('weight') || null };
+    if (old) {
+      Object.assign(old, data); if (data.relation !== 'Пример') delete old.example;
+      save(); hapticOk(); render(); close ? goBack() : openFamily(); return toast(t('Сохранено'));
+    }
+    const m = { id: uid('m'), ...data };
     st.members.push(m); st.currentMemberId = m.id; save(); hapticOk();
     goBack(); render(); toast(`${t('Добавлен профиль:')} ${name}`);
+  };
+  const del = $('#m-del');
+  if (del) del.onclick = async () => {
+    const n = st.docs.filter(d => d.memberId === id).length;
+    if (!(await confirmBox(t('Удалить профиль «{0}»? Вместе с ним удалятся его документы ({1}) и записи. Вернуть их можно только из резервной копии.', nameOf(old), n)))) return;
+    if (zoneOpen && id === st.currentMemberId) closeZone(true);
+    if (!removeMember(id)) return;
+    hapticOk(); render(); openFamily();
+    if (isOpen($('#chat'))) renderChat();
+    toast(t('Профиль удалён'));
   };
 }
 
 // тарифы
 function openPlans() {
   const st = S(); const p = plan();
-  const pct = p.files === Infinity ? 5 : Math.min(100, (st.docs.length / p.files) * 100);
+  const pct = p.files === Infinity ? 5 : Math.min(100, (filesUsed() / p.files) * 100);
   openSheet(`<h3>${t('Тарифы')}</h3>
-    <div class="list"><div class="list-item"><div class="li-main">${t('Файлов:')} ${st.docs.length} ${t('из')} ${p.files === Infinity ? '∞' : p.files}
-      <div class="meter"><i style="width:${pct}%"></i></div><small>${t('Членов семьи:')} ${st.members.length - 1} ${t('из')} ${p.family}</small></div></div></div>
+    <div class="list"><div class="list-item"><div class="li-main">${t('Файлов:')} ${filesUsed()} ${t('из')} ${p.files === Infinity ? '∞' : p.files}
+      <div class="meter"><i style="width:${pct}%"></i></div><small>${t('Членов семьи:')} ${familyUsed()} ${t('из')} ${p.family}</small></div></div></div>
     <div class="plans">${Object.values(PLANS).map(x => `<div class="plan ${x.id === p.id ? 'current' : ''}">
       <div class="plan-head"><b>${x.name}</b><span>${x.price ? `${x.price}₽<small>/${t('мес')}</small>` : '0₽'}</span></div>
       <ul>${x.perks.map(k => `<li>${esc(t(k))}</li>`).join('')}</ul>
@@ -829,7 +911,7 @@ function openEditDoc(id) {
       <label>${t('Клиника')}<input name="clinic" value="${esc(d.clinic || '')}" placeholder="${t('Например, HELIX')}"></label>
       <div class="row2">
         <label>${t('Зона тела')}<select name="zone"><option value="">—</option>${ZONES.map(z => `<option value="${z.id}" ${z.id === d.zone ? 'selected' : ''}>${z.name}</option>`).join('')}</select></label>
-        <label>${t('Профиль')}<select name="memberId">${st.members.map(m => `<option value="${m.id}" ${m.id === d.memberId ? 'selected' : ''}>${esc(firstName(m))}</option>`).join('')}</select></label>
+        <label>${t('Профиль')}<select name="memberId">${st.members.map(m => `<option value="${m.id}" ${m.id === d.memberId ? 'selected' : ''}>${esc(firstName(m) || nameOf(m))}</option>`).join('')}</select></label>
       </div>
       <button class="btn primary" type="submit">${t('Сохранить')}</button>
     </form>`);
@@ -845,32 +927,10 @@ function openEditDoc(id) {
   };
 }
 
-// быстрые действия
-function openQuick() {
-  openSheet(`<h3>${t('Что сделать?')}</h3><div class="list">
-    <button class="list-item" data-a="upload"><span class="li-main">📄 ${t('Загрузить документ')}<small>${t('Фото или PDF')}</small></span></button>
-    <button class="list-item" data-a="find"><span class="li-main">🔎 ${t('Найти документ')}<small>${t('«ЭКГ за прошлый год»')}</small></span></button>
-    <button class="list-item" data-a="note"><span class="li-main">📝 ${t('Записать самочувствие')}<small>${t('Попадёт в дневник и на зону тела')}</small></span></button>
-    <button class="list-item" data-a="family"><span class="li-main">👨‍👩‍👦 ${t('Сменить профиль')}<small>${t('Сейчас:')} ${esc(member().name)}</small></span></button>
-    <button class="list-item" data-a="clear"><span class="li-main">🧹 ${t('Очистить переписку')}</span></button>
-  </div>`, e => {
-    const b = e.target.closest('[data-a]'); if (!b) return;
-    const a = b.dataset.a;
-    if (a === 'family') return openFamily();
-    goBack();
-    if (a === 'upload') pickFile(false);
-    if (a === 'find') openChat(t('Найди '));
-    if (a === 'note') openChat(t('Зафиксируй: '));
-    if (a === 'clear') { S().chat = []; save(); renderChat(); }
-  });
-}
-$('#quick-btn').addEventListener('click', () => { haptic(); openQuick(); });
-$('#chat-actions').addEventListener('click', () => { haptic(); openQuick(); });
-
 /* ---------- поделиться ---------- */
 function profileShareText() {
   const m = member(); const docs = docsOf().sort((a, b) => b.date.localeCompare(a.date));
-  return `${t('Медкарта')}: ${m.name}\n${m.age ? m.age + ' ' + plural(m.age, t('год'), t('года'), t('лет')) + ' · ' : ''}${m.weight ? m.weight + ` ${t('кг')} · ` : ''}${m.height ? m.height + ` ${t('см')}` : ''}\n\n${t('Документы')} (${docs.length}):\n`
+  return `${t('Медкарта')}: ${nameOf(m)}\n${m.age ? m.age + ' ' + plural(m.age, t('год'), t('года'), t('лет')) + ' · ' : ''}${m.weight ? m.weight + ` ${t('кг')} · ` : ''}${m.height ? m.height + ` ${t('см')}` : ''}\n\n${t('Документы')} (${docs.length}):\n`
     + docs.slice(0, 15).map(d => `• ${ru(d.date)} — ${d.title}${d.clinic ? ' (' + d.clinic + ')' : ''}`).join('\n') + '\n\n' + t('— из Aira');
 }
 async function shareText(text) {
@@ -888,5 +948,5 @@ $$('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab ===
 render();
 renderInstallCard();
 initBody();
-if (openParam === 'chat') openChat();
+if (openParam === 'chat') openChat(); else welcomeOnce();
 startOffline(apply => toast(t('Есть новая версия. Нажмите, чтобы обновить'), 15000, apply));

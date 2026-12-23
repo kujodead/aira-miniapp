@@ -67,6 +67,7 @@ const latin = s => [...s].map(c => LAT[c] ?? c).join('');
 export function detectMember(text, members) {
   const ws = words(text);
   for (const m of members) {
+    if (!m.name) continue; // незаполненный профиль
     const first = m.name.split(' ')[0].toLowerCase().replace(/ё/g, 'е');
     const st = first.length > 3 ? first.slice(0, -1) : first;
     if (ws.some(w => w.startsWith(st) || w === latin(first))) return m.id;
@@ -168,7 +169,7 @@ export function analyze(text, st) {
     return { intent: 'note', text: body ? body[0].toUpperCase() + body.slice(1) : clean,
       zone: detectZones(clean)[0] || null, memberId: detectMember(clean, st.members) };
   }
-  if (/^(привет|здравств|добрый|хай|hello|hi)\b/i.test(clean)) return { intent: 'hello' };
+  if (/^(привет|здравств|добрый (день|вечер)|доброе утро|(хай|hello|hi)(?![а-яёa-z]))/i.test(clean)) return { intent: 'hello' };
   if (/(что\s+ты\s+умеешь|помощь|help|как\s+пользоват|what\s+can\s+you\s+do)/i.test(clean)) return { intent: 'help' };
   return { intent: 'search', ...search(clean, st) };
 }
@@ -178,7 +179,7 @@ export function search(text, st) {
   const cats = detectCats(text);
   const zones = detectZones(text);
   const time = parseTime(text);
-  const memberStems = st.members.flatMap(m => { const s = m.name.split(' ')[0].toLowerCase(); return [s.slice(0, 3), latin(s)]; });
+  const memberStems = st.members.filter(m => m.name).flatMap(m => { const s = m.name.split(' ')[0].toLowerCase(); return [s.slice(0, 3), latin(s)]; });
   const tokens = words(text)
     .filter(w => !STOP.has(w) && w.length > 2 && !/^\d+$/.test(w) && !memberStems.some(s => w.startsWith(s)))
     .filter(w => !MONTHS.some(m => w.startsWith(m)) && !/^(лет|зим|весн|осен|середин|начал|конц)/.test(w))

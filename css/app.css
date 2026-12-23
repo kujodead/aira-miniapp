@@ -70,21 +70,14 @@ svg.fill { fill: currentColor; stroke: none; }
 /* ---------- orb mascot ---------- */
 .orb {
   position: relative; display: inline-block; flex: none; border-radius: 50%;
-  background:
-    radial-gradient(circle at 50% 108%, rgba(255,170,170,.55) 0%, rgba(255,120,120,0) 38%),
-    radial-gradient(circle at 34% 26%, #ff9c9c 0%, #ff4a4a 22%, #d3001a 52%, #5d0010 82%, #2a0008 100%);
-  box-shadow: 0 0 0 1px rgba(255,140,140,.35) inset, 0 0 18px rgba(255,40,40,.45);
+  background: #e6142c; /* плоский красный шар с белыми глазами, как на иконке приложения */
 }
-.orb::before, .orb::after {
-  content: ""; position: absolute; top: 34%; width: 15%; height: 26%; border-radius: 50%;
-  background: radial-gradient(ellipse at 50% 35%, #fff 0%, #ffe9e9 55%, #ffb4b4 100%);
-  box-shadow: 0 0 6px rgba(255,255,255,.7);
-}
-.orb::before { left: 31%; }
-.orb::after { right: 31%; }
+.orb::before, .orb::after { content: ""; position: absolute; width: 17.6%; height: 31.4%; border-radius: 50%; background: #fff; transform: rotate(5deg); }
+.orb::before { left: 28.9%; top: 21.1%; }
+.orb::after { left: 53.5%; top: 18.6%; }
 .orb-sm { width: 34px; height: 34px; }
 .orb-xs { width: 28px; height: 28px; }
-.orb-xl { width: 110px; height: 110px; box-shadow: 0 0 0 1.5px rgba(255,170,170,.5) inset, 0 0 60px rgba(255,40,40,.6); animation: float 5s ease-in-out infinite; }
+.orb-xl { width: 110px; height: 110px; animation: float 5s ease-in-out infinite; }
 .orb.thinking { animation: pulse 1s ease-in-out infinite; }
 @keyframes float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 @keyframes pulse { 0%,100% { box-shadow: 0 0 10px rgba(255,40,40,.4); } 50% { box-shadow: 0 0 26px rgba(255,40,40,.9); } }
@@ -227,6 +220,9 @@ svg.fill { fill: currentColor; stroke: none; }
 .icon-btn { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: #fff; }
 .icon-btn.ghost { color: #dcdce0; }
 .close-btn { width: 30px; height: 30px; border-radius: 50%; background: #3a3a3e; display: grid; place-items: center; color: #cfcfd3; }
+.clear-btn { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px 0 10px; border-radius: 18px; background: #2a2a2e; color: #dcdce0; font-size: 14px; font-weight: 600; }
+.clear-btn svg { width: 18px; height: 18px; }
+.clear-btn:disabled { opacity: .4; }
 .close-btn svg { width: 18px; height: 18px; stroke-width: 2.4; }
 .chat-hero { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; padding-top: calc(var(--safe-top) + 34px); padding-bottom: 6px; transition: all .35s ease; }
 .hero-glow {
@@ -329,6 +325,11 @@ svg.fill { fill: currentColor; stroke: none; }
 .list { background: var(--surface-2); border-radius: var(--r); overflow: hidden; margin-bottom: 14px; }
 .list-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--line); }
 .list-item:last-child { border-bottom: 0; }
+.member-row { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.member-row:last-child { border-bottom: 0; }
+.member-row .list-item { flex: 1; min-width: 0; border-bottom: 0; }
+.m-edit { flex: none; width: 48px; height: 48px; display: grid; place-items: center; color: var(--text-2); }
+.m-edit svg { width: 20px; height: 20px; }
 .list-item .li-main { flex: 1; min-width: 0; }
 .list-item .li-main small { display: block; color: var(--text-2); font-size: 13px; margin-top: 2px; }
 .list-item .check { color: var(--red); }
@@ -339,6 +340,7 @@ svg.fill { fill: currentColor; stroke: none; }
 .form input:focus, .form select:focus { border-color: #55555a; }
 .form .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .form .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+.form :is(.row2, .row3) :is(label, input, select) { min-width: 0; width: 100%; }
 
 .plans { display: flex; flex-direction: column; gap: 10px; }
 .plan { border-radius: var(--r); padding: 14px 16px; background: var(--surface-2); border: 1.5px solid transparent; }
@@ -401,11 +403,7 @@ svg.fill { fill: currentColor; stroke: none; }
 
 /* ---------- центральная кнопка Aira в нижней панели ---------- */
 .tabbar .tab-aira { position: relative; color: #fff; font-weight: 600; }
-/* плоский красный шар с белыми глазами, как на иконке приложения */
-.orb-tab { width: 54px; height: 54px; margin-top: -26px; background: #e6142c; box-shadow: 0 0 0 4px var(--bar); transition: transform .15s; }
-.orb-tab::before, .orb-tab::after { width: 17.6%; height: 31.4%; background: #fff; box-shadow: none; transform: rotate(5deg); }
-.orb-tab::before { left: 28.9%; top: 21.1%; }
-.orb-tab::after { left: 53.5%; right: auto; top: 18.6%; }
+.orb-tab { width: 54px; height: 54px; margin-top: -26px; box-shadow: 0 0 0 4px var(--bar); transition: transform .15s; }
 .tabbar .tab-aira:active .orb-tab { transform: scale(.92); }
 
 /* ---------- «Поделиться медкартой»: круглая кнопка под настройками ---------- */
@@ -425,6 +423,14 @@ svg.fill { fill: currentColor; stroke: none; }
 .install-card small { display: block; color: var(--text-2); font-size: 13px; font-weight: 400; margin-top: 2px; }
 .install-card .btn { flex: none; padding: 9px 14px; }
 .install-card .x { color: var(--text-2); padding: 6px; margin-right: -6px; font-size: 18px; line-height: 1; }
+.member-switch .display-name { padding-bottom: .2em; margin-bottom: -.2em; } /* хвостики букв «р», «ф» */
+.fill-btn { margin-top: 4px; padding: 7px 14px; border-radius: 16px; background: var(--red); color: #fff; font-size: 14px; font-weight: 600; }
+.welcome { text-align: center; padding: 4px 8px 14px; }
+.welcome img { border-radius: 17px; }
+.welcome h3 { margin: 12px 0 6px; }
+.welcome p { margin: 0; color: var(--text-2); font-size: 15px; line-height: 1.4; }
+.sheet > .btn[data-w] { width: 100%; }
+.sheet > .btn[data-w="go"] { margin-bottom: 10px; }
 .steps { margin: 0 0 14px; padding: 14px 14px 14px 34px; background: var(--surface-2); border-radius: var(--r); line-height: 1.5; }
 .steps li + li { margin-top: 8px; }
 .toast { position: absolute; left: 50%; bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 16px); transform: translateX(-50%); z-index: 60; background: #f2f2f5; color: #000; padding: 10px 16px; border-radius: 12px; font-size: 14px; font-weight: 500; max-width: 90%; text-align: center; box-shadow: 0 6px 30px rgba(0,0,0,.5); animation: fade .2s ease; }
@@ -453,6 +459,7 @@ svg.fill { fill: currentColor; stroke: none; }
 [data-theme="light"] .seg { background: #ececf0; }
 [data-theme="light"] .sheet { background: var(--bg); }
 [data-theme="light"] .sheet-backdrop { background: rgba(0,0,0,.35); }
+[data-theme="light"] .clear-btn { background: #e2e2e7; color: var(--text); }
 [data-theme="light"] :is(.sheet .grab, .send-btn, .close-btn) { background: #d5d5da; color: #3a3a3f; }
 [data-theme="light"] .avatar, [data-theme="light"] .avatar.ic { background: #fde3e6; color: #b30f22; }
 [data-theme="light"] :is(.form input, .form select) { border-color: #d5d5da; color-scheme: light; }

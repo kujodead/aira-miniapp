@@ -1,5 +1,5 @@
 // Отрисовка документов: миниатюры для карточек и «бумажный» вид.
-import { catName, zoneName, member, groupOf } from './store.js';
+import { catName, zoneName, member, nameOf, groupOf } from './store.js';
 import { ru } from './search.js';
 import { t } from './i18n.js';
 
@@ -64,7 +64,7 @@ export function paper(d) {
   return `<div class="paper">
     <div class="ph"><b>${esc(d.clinic || '')}</b><span>${d.date ? ru(d.date) : ''}</span></div>
     <h4>${esc(d.title)}</h4>
-    <div class="pl">${esc(d.text || `${t('Пациент')}: ${m ? m.name : ''}`)}</div>
+    <div class="pl">${esc(d.text || `${t('Пациент')}: ${nameOf(m)}`)}</div>
     ${visual}${table}
     ${d.conclusion ? `<div class="concl"><b>${t('Заключение (текст документа):')}</b><br>${esc(d.conclusion)}</div>` : ''}
   </div>`;
@@ -76,6 +76,6 @@ export function metaGrid(d) {
     <div><small>${t('Дата')}</small><b>${d.date ? ru(d.date) : t('не указана')}</b></div>
     <div><small>${t('Клиника')}</small><b>${esc(d.clinic || '—')}</b></div>
     <div><small>${esc(groupOf(d.category).name)}</small><b>${esc(catName(d.category))}</b></div>
-    <div><small>${d.zone ? t('Зона') : t('Профиль')}</small><b>${esc(d.zone ? zoneName(d.zone) : (m ? m.name.split(' ')[0] : ''))}</b></div>
+    <div><small>${d.zone ? t('Зона') : t('Профиль')}</small><b>${esc(d.zone ? zoneName(d.zone) : (m && m.name ? m.name.split(' ')[0] : nameOf(m)))}</b></div>
   </div>`;
 }

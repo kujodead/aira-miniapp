@@ -36,7 +36,7 @@ function check(p) {
   const lists = s && ['members', 'docs', 'events', 'notes', 'favorites'].every(k => Array.isArray(s[k]));
   if (!p || p.app !== 'aira' || !lists || !Array.isArray(p.files)) return false;
   return s.members.length > 0
-    && s.members.every(m => okId(m.id) && typeof m.name === 'string' && m.name && okNum(m.age) && okNum(m.height) && okNum(m.weight))
+    && s.members.every(m => okId(m.id) && typeof m.name === 'string' && okNum(m.age) && okNum(m.height) && okNum(m.weight))
     && s.docs.every(d => okId(d.id) && okId(d.memberId) && okRef(d.category) && okRef(d.zone) && typeof d.title === 'string')
     && s.events.every(e => okRef(e.zone) && okRef(e.memberId))
     && s.notes.every(n => okId(n.id) && okRef(n.zone) && typeof n.date === 'string' && typeof n.text === 'string')
