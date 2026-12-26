@@ -1,6 +1,6 @@
-window.AIRA_DEMO = {
+export const AIRA_DEMO = {
   members: [
-    { id: 'gosha', name: 'Студент Студентович', relation: 'Пример', example: true, age: 21, weight: 73, height: 181, sex: 'm' }
+    { id: 'gosha', name: 'Студент Студентович', relation: 'Пример', example: true, age: 21, weight: 73, height: 181 }
   ],
   docs: [
     {
@@ -120,20 +120,5 @@ window.AIRA_DEMO = {
         { name: 'Эритроциты', value: '0', unit: 'в п/зр', ref: '0–2' }
       ]
     }
-  ],
-  events: [
-    { id: 'e1', memberId: 'gosha', zone: 'jaw', title: 'Удаление «8-ки» левая верх', date: '2026-01-07', status: 'done', docIds: ['d7', 'd8', 'd9'] },
-    { id: 'e2', memberId: 'gosha', zone: 'jaw', title: 'Удаление «8-ки» правая верх', date: '2026-02-02', status: 'done', docIds: ['d7'] },
-    { id: 'e3', memberId: 'gosha', zone: 'jaw', title: 'Удаление «8-ки» левая низ', date: null, status: 'unscheduled', docIds: ['d7'] },
-    { id: 'e4', memberId: 'gosha', zone: 'heart', title: 'ЭКГ в КардиоМед', date: '2025-11-14', status: 'done', docIds: ['d4'] },
-    { id: 'e5', memberId: 'gosha', zone: 'lungs', title: 'Флюорография', date: '2024-10-06', status: 'done', docIds: ['d5'] },
-    { id: 'e6', memberId: 'gosha', zone: 'back', title: 'КТ поясничного отдела', date: '2023-03-01', status: 'done', docIds: ['d6'] },
-    { id: 'e7', memberId: 'gosha', zone: 'knee', title: 'МРТ коленного сустава', date: '2024-05-17', status: 'done', docIds: ['d13'] },
-    { id: 'e8', memberId: 'gosha', zone: 'stomach', title: 'УЗИ и консультация гастроэнтеролога', date: '2025-04-09', status: 'done', docIds: ['d11', 'd12'] }
-  ],
-  notes: [
-    { id: 'n1', memberId: 'gosha', date: '2026-11-21T19:30', zone: 'back', text: 'Болела спина весь день' },
-    { id: 'n2', memberId: 'gosha', date: '2026-01-08T09:15', zone: 'jaw', text: 'После удаления зуба щека слегка отекла, утром было тяжело открывать рот' },
-    { id: 'n3', memberId: 'gosha', date: '2026-10-03T22:10', zone: 'knee', text: 'Правое колено ныло после тренировки' }
   ]
 };

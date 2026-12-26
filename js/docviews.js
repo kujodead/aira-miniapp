@@ -43,10 +43,13 @@ export function thumb(d) {
     ${rows}<div class="pm-line" style="width:90%"></div><div class="pm-line" style="width:75%"></div></div>`;
 }
 
-export function card(d, { fav = false, isNew = false } = {}) {
-  return `<button class="doc-card" data-doc="${esc(d.id)}">
-    <div class="doc-thumb">${thumb(d)}${isNew ? '<span class="badge-new">NEW</span>' : ''}
-      ${fav ? '<svg class="star fill" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>' : ''}</div>
+export function card(d, { fav = false, isNew = false, selectable = false, selected = false } = {}) {
+  const selBadge = selectable
+    ? `<span class="sel-check${selected ? ' on' : ''}" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></span>`
+    : '';
+  return `<button class="doc-card${selectable ? ' selectable' : ''}${selected ? ' selected' : ''}" data-doc="${esc(d.id)}"${selectable ? ` aria-pressed="${selected}"` : ''}>
+    <div class="doc-thumb">${thumb(d)}${isNew && !selectable ? '<span class="badge-new">NEW</span>' : ''}${selBadge}
+      ${fav && !selectable ? '<svg class="star fill" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>' : ''}</div>
     <h3>${esc(d.title)}</h3>
     <div class="clinic">${esc(d.clinic || catName(d.category))}</div>
     <div class="date-row"><span>${t('Дата')}</span><b>${d.date ? ru(d.date) : '—'}</b></div>

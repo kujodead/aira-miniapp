@@ -13,7 +13,15 @@ async function keyFrom(password, salt) {
 
 export async function makeBackup(password) {
   const files = await exportFiles();
-  const { chat, ...state } = S(); // переписку не сохраняем, только архив
+  const s = S();
+  const state = {
+    version: 2,
+    members: s.members,
+    docs: s.docs,
+    favorites: s.favorites,
+    currentMemberId: s.currentMemberId,
+    seq: s.seq,
+  };
   const json = new TextEncoder().encode(JSON.stringify({
     app: 'aira', created: new Date().toISOString(), state,
     files: files.map(f => ({ id: f.id, type: f.blob.type, size: f.blob.size })),
@@ -33,13 +41,14 @@ const okRef = v => v == null || v === '' || okId(v);
 
 function check(p) {
   const s = p && p.state;
-  const lists = s && ['members', 'docs', 'events', 'notes', 'favorites'].every(k => Array.isArray(s[k]));
+  const lists = s && ['members', 'docs', 'favorites'].every(k => Array.isArray(s[k]));
   if (!p || p.app !== 'aira' || !lists || !Array.isArray(p.files)) return false;
-  return s.members.length > 0
+  // Обратная совместимость со старыми бэкапами (v1 с events и notes)
+  const okEvents = s.events == null || (Array.isArray(s.events) && s.events.every(e => okRef(e.zone) && okRef(e.memberId)));
+  const okNotes = s.notes == null || (Array.isArray(s.notes) && s.notes.every(n => okId(n.id) && okRef(n.zone) && typeof n.date === 'string' && typeof n.text === 'string'));
+  return okEvents && okNotes && s.members.length > 0
     && s.members.every(m => okId(m.id) && typeof m.name === 'string' && okNum(m.age) && okNum(m.height) && okNum(m.weight))
     && s.docs.every(d => okId(d.id) && okId(d.memberId) && okRef(d.category) && okRef(d.zone) && typeof d.title === 'string')
-    && s.events.every(e => okRef(e.zone) && okRef(e.memberId))
-    && s.notes.every(n => okId(n.id) && okRef(n.zone) && typeof n.date === 'string' && typeof n.text === 'string')
     && s.favorites.every(okId) && p.files.every(f => okId(f.id) && Number.isInteger(f.size) && f.size >= 0)
     && s.members.some(m => m.id === s.currentMemberId) && Number.isInteger(s.seq);
 }
@@ -66,6 +75,6 @@ export async function restoreBackup(file, password) {
     pos += f.size;
     return { id: f.id, blob };
   });
-  await replaceAll({ ...p.state, chat: [] }, files);
+  await replaceAll(p.state, files);
   return p.state.docs.length;
 }

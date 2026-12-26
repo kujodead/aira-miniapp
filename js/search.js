@@ -1,5 +1,5 @@
-// «Умный» поиск без нейросети: правила + словари.
-// Понимает типы документов, зоны тела, членов семьи и выражения времени.
+// Локальный поиск по документам без нейросети: правила + словари.
+// Понимает типы документов, зоны тела, клиники, текст PDF и выражения времени.
 import { catName, zoneName, CATEGORIES, ZONES } from './store.js';
 import { t as tr } from './i18n.js';
 
@@ -23,7 +23,7 @@ const ZONE_WORDS = {
   heart: ['сердц', 'сердеч', 'экг', 'кардио', 'давлен', 'пульс', 'heart', 'ecg', 'ekg', 'pulse'],
   lungs: ['лёгк', 'легк', 'флюор', 'кашл', 'дыхан', 'бронх', 'lung', 'chest', 'cough'],
   stomach: ['живот', 'желуд', 'жкт', 'кишеч', 'печен', 'гастро', 'тошн', 'изжог', 'stomach', 'belly', 'nausea'],
-  back: ['спин', 'поясниц', 'позвон', 'шея', 'шеи', 'my back', 'back pain', 'back hurt', 'back ache', 'spine', 'log: back'],
+  back: ['спин', 'поясниц', 'позвон', 'шея', 'шеи', 'spine'],
   knee: ['колен', 'нога', 'ноги', 'ногу', 'сустав', 'knee'],
 };
 
@@ -32,15 +32,12 @@ const MONTH_NAMES = ['январь', 'февраль', 'март', 'апрель
 
 const STOP = new Set(['найди', 'найти', 'покажи', 'показать', 'все', 'всё', 'мои', 'мой', 'моя', 'мне', 'доки', 'документы', 'документ',
   'собери', 'по', 'за', 'в', 'во', 'на', 'и', 'с', 'со', 'от', 'до', 'где', 'какие', 'какой', 'был', 'была', 'были', 'есть', 'года', 'год',
-  'году', 'середине', 'начале', 'конце', 'последний', 'последние', 'прошлом', 'этом', 'пожалуйста', 'aira', 'айра', 'анализ', 'анализы',
-  'анализов', 'результаты', 'результат', 'файлы', 'файл', 'мне', 'нужно', 'надо', 'хочу',
+  'году', 'середине', 'начале', 'конце', 'последний', 'последние', 'прошлом', 'прошлым', 'прошлой', 'прошлую', 'прошлый', 'этом', 'этим', 'этой', 'эту', 'пожалуйста', 'aira', 'айра', 'анализ', 'анализы',
+  'анализов', 'результаты', 'результат', 'файлы', 'файл', 'нужно', 'надо', 'хочу',
   'find', 'show', 'collect', 'all', 'the', 'docs', 'doc', 'documents', 'document', 'from', 'for', 'and', 'with', 'about', 'test', 'tests',
   'results', 'result', 'files', 'file', 'last', 'this', 'year', 'month', 'months', 'years', 'week', 'weeks', 'mid', 'early', 'late', 'please', 'need', 'want', 'get']);
-// демо-документы на русском: английские слова сводим к русским основам
-const EN_RU = { migraine: 'мигрен', headache: 'головн', hemoglobin: 'гемоглоб', glucose: 'глюкоз', cholesterol: 'холестер', wisdom: 'мудрост', ultrasound: 'узи', eeg: 'ээг', school: 'школ', stomach: 'живот', spine: 'позвоноч' };
 
-const ADVICE = /(что\s+делать|как\s+леч|чем\s+леч|лечени[ея]\s+|назнач(ь|ить)|диагноз|это\s+(плохо|опасно|нормально)|норм(а|ально)\s+ли|в\s+норме\s+ли|расшифр|интерпрет|что\s+(значит|означает)|какую?\s+таблетк|сколько\s+пить|стоит\s+ли\s+(пить|принимать)|посоветуй|рекоменд|what\s+should\s+i\s+(do|take)|how\s+(do\s+i|to|should\s+i)\s+(treat|cure)|diagnos|is\s+(it|this|that)\s+(bad|dangerous|normal|ok)|interpret|what\s+does\s+.*mean|should\s+i\s+(take|drink|worry)|which\s+(pill|medicine)|\badvi[cs]e|recommend)/i;
-const NOTE = /(зафиксир|запиши|записать|отметь|сохрани\s+(что|запис)|^болел|^болит|^болела|^тошнит|^температур|^давление|^кружит|^плохо\s+спал|^самочувств|\blog\s+(it|this|that)\b|^log\b|\b(note|write)\s+(it|this|that)\s*(down)?\b|^(my|i\s+had|i\s+have|i\s+feel|i\s+felt)\b)/i;
+const EN_RU = { migraine: 'мигрен', headache: 'головн', hemoglobin: 'гемоглоб', glucose: 'глюкоз', cholesterol: 'холестер', wisdom: 'мудрост', ultrasound: 'узи', eeg: 'ээг', school: 'школ', stomach: 'живот', spine: 'позвоноч' };
 
 export const pad = n => String(n).padStart(2, '0');
 export const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -130,7 +127,7 @@ export function parseTime(text, now = new Date()) {
     [/лет(ом|о)/, 6, 8, 'летом'], [/осен(ью|ь)/, 9, 11, 'осенью'],
   ];
   for (const [re, m1, m2, l] of seasons) if (re.test(t)) {
-    const y = year || curY;
+    const y = year || (/прошл(ым|ой|ую|ого|ый)/.test(t) ? curY - 1 : curY);
     return m1 === 12 ? range(y - 1, 12, y, 2, `${l} ${y}`) : range(y, m1, y, m2, `${l} ${y}`);
   }
   if (year && /середин/.test(t)) return range(year, 5, year, 8, `в середине ${year} (май–август)`);
@@ -151,43 +148,28 @@ export function parseTime(text, now = new Date()) {
 }
 
 function haystack(d) {
-  const src = (list, id) => (list.find(x => x.id === id) || {}).ru; // документы ищем и по русскому названию
+  const src = (list, id) => (list.find(x => x.id === id) || {}).ru;
   return [d.title, d.clinic, catName(d.category), zoneName(d.zone), src(CATEGORIES, d.category), src(ZONES, d.zone), (d.tags || []).join(' '), d.text, d.conclusion, d.fileName]
     .filter(Boolean).join(' ').toLowerCase().replace(/ё/g, 'е');
 }
 
-/** Разбор запроса. Возвращает { intent, ... } */
-export function analyze(text, st) {
-  const clean = text.trim();
-  if (ADVICE.test(clean)) return { intent: 'advice' };
-  if (NOTE.test(clean)) {
-    const body = clean
-      .replace(/[,.!]?\s*(пожалуйста\s*)?(зафиксир[а-яё]*|запиши|записать|отметь|сохрани)(\s+(это|это\s+в\s+дневник|в\s+дневник))?[.!]?/gi, '')
-      .replace(/[,.!]?\s*(please\s+)?\b(log|note|write)\b(\s+(it|this|that))?(\s+down)?[.!]?/gi, '')
-      .replace(/\s{2,}/g, ' ').trim()
-      .replace(/^[\s:;,.!—–-]+/, '').replace(/[\s:;,—–-]+$/, '');
-    return { intent: 'note', text: body ? body[0].toUpperCase() + body.slice(1) : clean,
-      zone: detectZones(clean)[0] || null, memberId: detectMember(clean, st.members) };
-  }
-  if (/^(привет|здравств|добрый (день|вечер)|доброе утро|(хай|hello|hi)(?![а-яёa-z]))/i.test(clean)) return { intent: 'hello' };
-  if (/(что\s+ты\s+умеешь|помощь|help|как\s+пользоват|what\s+can\s+you\s+do)/i.test(clean)) return { intent: 'help' };
-  return { intent: 'search', ...search(clean, st) };
-}
-
-export function search(text, st) {
-  const memberId = detectMember(text, st.members) || st.currentMemberId;
+export function search(text, st, { memberId: forcedMemberId = null, now = new Date() } = {}) {
+  const memberId = forcedMemberId || detectMember(text, st.members) || st.currentMemberId;
   const cats = detectCats(text);
   const zones = detectZones(text);
-  const time = parseTime(text);
-  const memberStems = st.members.filter(m => m.name).flatMap(m => { const s = m.name.split(' ')[0].toLowerCase(); return [s.slice(0, 3), latin(s)]; });
+  const time = parseTime(text, now);
+  const memberStems = forcedMemberId ? [] : st.members.filter(m => m.name).flatMap(m => {
+    const s = m.name.split(' ')[0].toLowerCase();
+    return [s.slice(0, 3), latin(s)];
+  });
   const tokens = words(text)
-    .filter(w => !STOP.has(w) && w.length > 2 && !/^\d+$/.test(w) && !memberStems.some(s => w.startsWith(s)))
+    .filter(w => !STOP.has(w) && w.length > 1 && !/^\d+$/.test(w) && !memberStems.some(s => w.startsWith(s)))
     .filter(w => !MONTHS.some(m => w.startsWith(m)) && !/^(лет|зим|весн|осен|середин|начал|конц)/.test(w))
     .filter(w => !MONTHS_EN.includes(w) && !/^(summer|winter|spring|autumn|fall)$/.test(w))
     .map(w => EN_RU[w] || stem(w));
 
   let pool = st.docs.filter(d => d.memberId === memberId);
-  if (time) pool = pool.filter(d => d.date >= time.from && d.date <= time.to);
+  if (time) pool = pool.filter(d => d.date && d.date >= time.from && d.date <= time.to);
 
   const scored = pool.map(d => {
     const h = haystack(d);
@@ -204,18 +186,48 @@ export function search(text, st) {
     const strict = found.filter(x => cats.includes(x.d.category) || (x.d.zone && zones.includes(x.d.zone)));
     if (strict.length) found = strict;
   }
-  found.sort((a, b) => b.score - a.score || b.d.date.localeCompare(a.d.date));
+  found.sort((a, b) => b.score - a.score || (b.d.date || '').localeCompare(a.d.date || ''));
 
-  const notes = (zones.length || /самочув|дневник|записи|заметк|diary|entries/i.test(text))
-    ? st.notes.filter(n => n.memberId === memberId && (!zones.length || zones.includes(n.zone))
-      && (!time || (n.date.slice(0, 10) >= time.from && n.date.slice(0, 10) <= time.to)))
-    : [];
-
-  return { memberId, cats, zones, time, docs: found.map(x => x.d), notes };
+  return { memberId, cats, zones, time, docs: found.map(x => x.d) };
 }
 
 /* ---------- распознавание метаданных загруженного файла ---------- */
-const CLINICS = ['HELIX', 'Гемотест', 'Инвитро', 'INVITRO', 'КДЛ', 'СМ-Клиника', 'Медси', 'МЕДСИ', 'КардиоМед', 'МедСкан', 'ТомоПлюс', 'Поликлиника', 'ЛабКвест', 'CMD', 'ЦМД', 'Ситилаб'];
+const CLINICS = ['HELIX', 'Гемотест', 'Инвитро', 'INVITRO', 'КДЛ', 'СМ-Клиника', 'Медси', 'КардиоМед', 'МедСкан', 'ТомоПлюс', 'Поликлиника', 'ЛабКвест', 'CMD', 'ЦМД', 'Ситилаб'];
+
+const BIRTH = /рожд|(^|[^а-я])д[./]?\s?р([^а-я]|$)|birth|\bdob\b/;
+const SAMPLE = /забор|взят|сбора|дата\s+(исследован|анализ|прием|выполнен|осмотр|консультац|выдач|выписк)|sampl|collect/;
+
+/** Дата документа: дата рождения и даты из будущего не подходят, дата забора или приёма важнее остальных. */
+function guessDate(src, now = new Date()) {
+  const s = src.toLowerCase().replace(/ё/g, 'е');
+  const tomorrow = iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+  const found = [];
+  const add = (m, y, mo, d) => {
+    const dt = new Date(+y, +mo - 1, +d);
+    if (dt.getMonth() !== +mo - 1 || dt.getDate() !== +d) return; // 45.13.2025 — не дата
+    found.push({ at: m.index + m[1].length, end: m.index + m[0].length, date: iso(dt) });
+  };
+  for (const m of s.matchAll(/(^|\D)(\d{1,2})[./-](\d{1,2})[./-]((?:19|20)\d{2})(?!\d)/g)) add(m, m[4], m[3], m[2]);
+  for (const m of s.matchAll(/(^|\D)((?:19|20)\d{2})-(\d{2})-(\d{2})(?!\d)/g)) add(m, m[2], m[3], m[4]);
+  found.sort((a, b) => a.at - b.at);
+  found.forEach((x, i) => {
+    // подпись стоит перед датой: смотрим не дальше предыдущей даты
+    const label = s.slice(Math.max(i ? found[i - 1].end : 0, x.at - 40), x.at);
+    const birth = BIRTH.test(label) || /^\s*г\.?\s?р/.test(s.slice(x.end, x.end + 6));
+    const sample = SAMPLE.test(label);
+    x.birth = birth && !sample;
+    x.sample = sample && !birth;
+  });
+
+  let list = found.filter(x => !x.birth && x.date <= tomorrow);
+  // подписи и значения бывают в разных колонках: тогда датой рождения считаем самую раннюю
+  if (BIRTH.test(s) && !found.some(x => x.birth) && new Set(list.map(x => x.date)).size > 1) {
+    const first = list.map(x => x.date).sort()[0];
+    list = list.filter(x => x.date !== first);
+  }
+  const best = list.find(x => x.sample) || list[0];
+  return best ? best.date : null;
+}
 
 export function guessMeta(text, fileName) {
   const src = `${fileName || ''}\n${text || ''}`;
@@ -223,10 +235,7 @@ export function guessMeta(text, fileName) {
   const category = cats[0] || 'other';
   const zone = detectZones(src)[0] || null;
 
-  let date = null;
-  const dm = src.match(/(\d{1,2})[./-](\d{1,2})[./-](20\d{2}|19\d{2})/);
-  if (dm) date = `${dm[3]}-${pad(dm[2])}-${pad(dm[1])}`;
-  else { const im = src.match(/(20\d{2})-(\d{2})-(\d{2})/); if (im) date = im[0]; }
+  const date = guessDate(src);
 
   let clinic = CLINICS.find(c => src.toLowerCase().includes(c.toLowerCase())) || null;
   if (!clinic) { const om = src.match(/(ООО|ГБУЗ|ГБУ|АО)\s+[«"]?([^»"\n]{3,40})/); if (om) clinic = om[2].trim(); }

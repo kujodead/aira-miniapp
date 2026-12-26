@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Aira: медицинские документы",
   "short_name": "Aira",
-  "description": "Личный архив медицинских документов: хранит, находит и показывает. Не даёт медицинских советов.",
+  "description": "Личный архив медицинских документов: хранит, находит и собирает подборку для врача. Всё остаётся на телефоне.",
   "lang": "ru",
   "start_url": "./",
   "scope": "./",
@@ -12,11 +12,11 @@
   "theme_color": "#000000",
   "categories": ["health", "medical", "productivity"],
   "icons": [
-    { "src": "icons/icon-192.png?v=2", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-512.png?v=2", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icons/maskable-512.png?v=2", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Найти документ", "url": "./?open=chat", "icons": [{ "src": "icons/icon-192.png?v=2", "sizes": "192x192" }] }
+    { "name": "Найти документ", "url": "./?open=search", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

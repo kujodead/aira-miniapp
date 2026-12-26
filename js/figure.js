@@ -132,13 +132,11 @@ function orient(V, faces) {
   if (vol < 0) faces.forEach(f => f.reverse());
 }
 
-/** Готовые массивы: position — вершины, solid — треугольники, lines — отрезки сетки. */
+/** Готовые массивы: vertices — вершины [x, y, z], faces — ориентированные наружу грани. */
 export function buildFigure() {
   const { V, F } = half();
   const out = V.slice(), map = V.map((p, i) => Math.abs(p[0]) < 1e-9 ? i : out.push([-p[0], p[1], p[2]]) - 1);
   const faces = [...F, ...F.map(f => f.map(i => map[i]).reverse())];
   orient(out, faces);
-  const edges = new Set(faces.flatMap(f => f.map((a, i) => { const b = f[(i + 1) % f.length]; return a < b ? a + '_' + b : b + '_' + a; })));
-  return { position: out.flat(), solid: faces.flatMap(f => f.slice(2).flatMap((_, i) => [f[0], f[i + 1], f[i + 2]])),
-    lines: [...edges].flatMap(s => s.split('_').map(Number)) };
+  return { vertices: out, faces };
 }

@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#000000">
   <meta name="description" content="Aira хранит и находит ваши медицинские документы. Всё остаётся на телефоне.">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -19,22 +19,49 @@
   </script>
   <title>Aira</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" type="image/png" href="icons/favicon-64.png?v=2">
-  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
+  <link rel="icon" type="image/png" href="icons/favicon-64.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="css/app.css">
-  <script type="importmap">
-  {
-    "imports": {
-      "three": "./vendor/three.module.min.js",
-      "three/addons/controls/OrbitControls.js": "./vendor/OrbitControls.js"
-    }
-  }
-  </script>
 </head>
 <body>
   <div id="app">
+    <!-- SUMMARY (default screen) -->
+    <section class="screen" id="screen-summary" data-tab="summary">
+      <header class="s-head">
+        <div class="s-head-text">
+          <h1 class="screen-title">Сводка</h1>
+          <button class="s-member" id="summary-member"></button>
+        </div>
+        <div class="s-head-actions">
+          <button class="icon-btn head-btn" id="summary-select" aria-label="Выбрать для врача">
+            <svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          </button>
+          <button class="icon-btn add-btn" id="summary-add" aria-label="Добавить">
+            <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </div>
+      </header>
+      <div class="search-bar" id="search-bar">
+        <svg class="search-ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input type="search" id="summary-search" placeholder="Поиск: анализы, клиника, летом 2025…" autocomplete="off" enterkeyhint="search">
+        <button type="button" class="search-clear" id="search-clear" hidden aria-label="Очистить поиск">
+          <svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>
+        </button>
+      </div>
+      <nav class="cat-tabs" id="cat-tabs"></nav>
+      <div class="scroll" id="summary-scroll">
+        <div id="install-card"></div>
+        <div id="search-meta" class="search-meta" hidden></div>
+        <div id="doc-list"></div>
+      </div>
+      <div class="select-bar" id="select-bar" hidden>
+        <button type="button" class="btn" id="select-cancel">Отмена</button>
+        <button type="button" class="btn red" id="select-export" disabled>Собрать PDF</button>
+      </div>
+    </section>
+
     <!-- PROFILE -->
-    <section class="screen" id="screen-profile" data-tab="profile">
+    <section class="screen" id="screen-profile" data-tab="profile" hidden>
       <header class="p-head">
         <button class="back-btn" id="zone-back" hidden aria-label="Назад">
           <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
@@ -57,35 +84,15 @@
         </div>
       </header>
       <div class="body-wrap" id="body-wrap">
-        <div class="body-stage" id="body-stage">
-          <div class="body-loading" id="body-loading">Загружаю 3D-модель…</div>
-        </div>
+        <div class="body-stage" id="body-stage"></div>
         <div class="zone-chips" id="zone-chips"></div>
       </div>
       <div class="zone-panel" id="zone-panel" hidden></div>
     </section>
 
-    <!-- SUMMARY -->
-    <section class="screen" id="screen-summary" data-tab="summary" hidden>
-      <header class="s-head">
-        <div class="s-head-text">
-          <h1 class="screen-title">Сводка</h1>
-          <button class="s-member" id="summary-member"></button>
-        </div>
-        <button class="icon-btn add-btn" id="summary-add" aria-label="Добавить">
-          <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-        </button>
-      </header>
-      <nav class="cat-tabs" id="cat-tabs"></nav>
-      <div class="scroll" id="summary-scroll">
-        <div id="install-card"></div>
-        <div id="doc-list"></div>
-      </div>
-    </section>
-
     <!-- TAB BAR -->
     <nav class="tabbar" id="tabbar">
-      <button data-tab="summary">
+      <button data-tab="summary" class="active">
         <svg viewBox="0 0 24 24" class="fill"><path d="M8 2h7l4 4v11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm6 1.5V7h3.5z"/><path d="M4 6v13a3 3 0 0 0 3 3h9v-1.5H7A1.5 1.5 0 0 1 5.5 19V6z"/></svg>
         <span>Сводка</span>
       </button>
@@ -98,12 +105,10 @@
       </button>
     </nav>
 
-    <!-- CHAT (overlay) -->
+    <!-- CHAT (overlay — временно недоступен) -->
     <section class="overlay chat" id="chat" hidden>
       <header class="chat-top">
-        <button class="clear-btn" id="chat-clear" disabled>
-          <svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg><span>Очистить чат</span>
-        </button>
+        <span class="chat-status-pill">Временно недоступен</span>
         <button class="close-btn" id="chat-close" aria-label="Закрыть">
           <svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>
         </button>
@@ -114,17 +119,20 @@
         <div class="logo">Aira</div>
       </div>
       <div class="chat-scroll" id="chat-scroll">
-        <div class="suggests" id="suggests"></div>
-        <div class="messages" id="messages"></div>
+        <div class="chat-unavailable">
+          <h2>Aira AI временно недоступен</h2>
+          <p>Пока мы готовим умного ассистента и распознавание фото, пользуйтесь мгновенным поиском в «Сводке» — он ищет по тексту PDF, клиникам, типам документов и периодам.</p>
+          <button type="button" class="btn primary" id="chat-to-search">Перейти к поиску</button>
+        </div>
       </div>
-      <form class="composer" id="composer">
-        <textarea id="composer-input" rows="1" placeholder="Сообщение" autocomplete="off"></textarea>
+      <form class="composer composer-disabled" id="composer" aria-disabled="true">
+        <textarea id="composer-input" rows="1" placeholder="Чат временно недоступен" disabled></textarea>
         <div class="composer-row">
-          <button type="button" class="icon-btn ghost" id="attach-btn" aria-label="Прикрепить файл">
+          <button type="button" class="icon-btn ghost" disabled aria-label="Прикрепить файл">
             <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
           </button>
           <span class="flex"></span>
-          <button type="submit" class="send-btn" aria-label="Отправить">
+          <button type="button" class="send-btn" disabled aria-label="Отправить">
             <svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
           </button>
         </div>
@@ -144,7 +152,6 @@
     <input type="file" id="backup-input" hidden>
   </div>
 
-  <script src="js/data.js"></script>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

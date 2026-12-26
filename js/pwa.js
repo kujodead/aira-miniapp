@@ -27,6 +27,27 @@ export async function keepStorage() {
   try { return !!(navigator.storage && navigator.storage.persist && await navigator.storage.persist()); } catch (e) { return false; }
 }
 
+/** Тихо прогревает кэш тяжёлых библиотек (pdf.js, pdf-lib) в фоне, когда есть сеть. */
+function scheduleVendorWarm(reg) {
+  let done = false;
+  const run = () => {
+    if (done || !navigator.onLine) return;
+    const conn = navigator.connection;
+    if (conn && conn.saveData) return;
+    const target = navigator.serviceWorker.controller || reg.active;
+    if (!target) return;
+    done = true;
+    try { target.postMessage('warm-vendor'); } catch (e) { /* ignore */ }
+  };
+  const kick = () => {
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 5000 });
+    else setTimeout(run, 2500);
+  };
+  if (document.readyState === 'complete') kick();
+  else window.addEventListener('load', kick, { once: true });
+  window.addEventListener('online', run);
+}
+
 /** onUpdate(apply) вызывается, когда скачана новая версия. */
 export async function startOffline(onUpdate) {
   if (!('serviceWorker' in navigator)) return;
@@ -40,5 +61,6 @@ export async function startOffline(onUpdate) {
       const sw = reg.installing;
       sw && sw.addEventListener('statechange', () => { if (sw.state === 'installed' && navigator.serviceWorker.controller) offer(sw); });
     });
+    navigator.serviceWorker.ready.then(readyReg => scheduleVendorWarm(readyReg)).catch(() => {});
   } catch (e) { console.warn('service worker', e); }
 }
